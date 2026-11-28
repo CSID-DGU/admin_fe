@@ -1,6 +1,7 @@
 import i18n from "../i18n";
 import { daysLeft, expiryState, localDate } from "./expiry";
-import { PUBLIC_HOST, endpointOf, toPublicPort } from "./publicEndpoint";
+import { optionalClusterId } from "./clusterId";
+import { endpointOf } from "./publicEndpoint";
 
 const STATUS_MAP = {
   Running: { type: "success", key: "running" },
@@ -111,17 +112,19 @@ export function mapAdminContainer(dto) {
   const status = mapPodStatus(dto.status);
   const image = [dto.imageName, dto.imageVersion].filter(Boolean).join(":");
   const detail = dto.podDetail ?? {};
+  const clusterId = optionalClusterId(dto.serverName);
+  const endpoint = endpointOf(clusterId);
 
   const ports = getPodExternalPorts(dto);
   const sshPort = getExternalPort(findPort(ports, "ssh", 22));
   const jupyterPort = getExternalPort(findPort(ports, "jupyter", 8888));
-  const sshPublicPort = toPublicPort(sshPort);
-  const jupyterPublicPort = toPublicPort(jupyterPort);
-  const sshCommand = sshPort && dto.ubuntuUsername
-    ? `ssh ${dto.ubuntuUsername}@${PUBLIC_HOST} -p ${sshPublicPort ?? sshPort}`
+  const sshPublicPort = endpoint.toPublicPort(sshPort);
+  const jupyterPublicPort = endpoint.toPublicPort(jupyterPort);
+  const sshCommand = endpoint.host && sshPort && dto.ubuntuUsername
+    ? `ssh ${dto.ubuntuUsername}@${endpoint.host} -p ${sshPublicPort ?? sshPort}`
     : "—";
-  const jupyterUrl = jupyterPort
-    ? `http://${PUBLIC_HOST}:${jupyterPublicPort ?? jupyterPort}`
+  const jupyterUrl = endpoint.host && jupyterPort
+    ? `http://${endpoint.host}:${jupyterPublicPort ?? jupyterPort}`
     : "—";
 
   return {
@@ -129,6 +132,9 @@ export function mapAdminContainer(dto) {
     // 컨테이너를 여러 개 가지면 유저네임으로는 겹쳐, 표 행이 섞이고 상세가 늘 첫 컨테이너를 열었다.
     id: String(dto.requestId ?? dto.podName ?? dto.ubuntuUsername ?? dto.userId),
     requestId: dto.requestId,
+    // Pod 로그·이벤트·상태 갱신 API가 어느 클러스터를 읽을지 상세 화면까지 보존한다.
+    // 대기 신청은 null일 수 있지만, 이 값을 FARM으로 추측하지 않는다.
+    clusterId,
     test: dto.test === true,
     // 화면이 "기다리는 중"과 "끝"을 가르는 데 쓴다(PENDING·PROCESSING·pod-missing 등).
     rawStatus: dto.status,

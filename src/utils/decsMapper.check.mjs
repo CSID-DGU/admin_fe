@@ -42,9 +42,10 @@ assert.equal(outOfBand.extraPorts[0].reachable, false);
 assert.equal(outOfBand.sshPort, null);
 
 // 관리자 목록의 사용자 열은 실명, 이름 열은 유저네임
-const admin = mapAdminContainer({ requestId: 1, userId: 2, userName: "홍길동", ubuntuUsername: "gildong", status: "FULFILLED" });
+const admin = mapAdminContainer({ requestId: 1, userId: 2, userName: "홍길동", ubuntuUsername: "gildong", status: "FULFILLED", serverName: "FARM" });
 assert.equal(admin.user, "홍길동");
 assert.equal(admin.name, "gildong");
+assert.equal(admin.clusterId, "FARM");
 assert.equal(mapAdminContainer({ requestId: 2, ubuntuUsername: "u", status: "FULFILLED" }).user, "u");
 
 console.log("decsMapper check ok");

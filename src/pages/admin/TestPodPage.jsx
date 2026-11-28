@@ -98,7 +98,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
   useEffect(() => {
     if (!active) return;
     const tick = async () => {
-      if (podMissing.length > 0) await podService.refreshPodStatus().catch(() => {});
+      if (podMissing.length > 0) await podService.refreshPodStatus("FARM").catch(() => {});
       onRefetch();
       const processing = tests.filter((c) => c.rawStatus === "PROCESSING");
       const entries = await Promise.all(processing.map(async (c) => {
@@ -120,7 +120,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
   };
 
   // 화면을 열 때 한 번 상태 캐시를 다시 읽게 한다 — 방금 만든 Pod가 5분 주기 갱신 전이라 "Pod 없음"으로 보이는 것을 막는다.
-  useEffect(() => { podService.refreshPodStatus().catch(() => {}).finally(onRefetch); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { podService.refreshPodStatus("FARM").catch(() => {}).finally(onRefetch); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = (id) => setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
 
@@ -198,7 +198,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
         </div>
       </Container>
 
-      <Container disablePadding header={<Header variant="h2" counter={`(${tests.length})`} actions={<Button onClick={() => podService.refreshPodStatus().catch(() => {}).finally(onRefetch)}>새로고침</Button>}>생성된 테스트 Pod</Header>}>
+      <Container disablePadding header={<Header variant="h2" counter={`(${tests.length})`} actions={<Button onClick={() => podService.refreshPodStatus("FARM").catch(() => {}).finally(onRefetch)}>새로고침</Button>}>생성된 테스트 Pod</Header>}>
         <Table
           density="compact" trackBy="id" items={tests} empty="테스트 Pod가 없습니다."
           columns={[
