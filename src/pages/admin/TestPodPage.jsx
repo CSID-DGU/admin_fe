@@ -5,7 +5,9 @@ import { nodeService } from "../../services/nodeService";
 import { podService } from "../../services/podService";
 import { testPodService } from "../../services/testPodService";
 import { requestService } from "../../services/requestService";
+import { canonicalClusterId } from "../../utils/clusterId";
 import { toGroupOption } from "../../utils/groupOption";
+import { testPodNodesForCluster, testPodsForCluster } from "../../utils/testPodScope";
 
 const unwrap = (res) => res?.data?.data ?? res?.data ?? [];
 const MAX_PORTS = 10;
@@ -23,6 +25,7 @@ function parsePorts(text) {
 }
 
 export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
+  const [clusterId, setClusterId] = useState("FARM");
   const [images, setImages] = useState([]);
   const [nodes, setNodes] = useState([]);
   const [imageId, setImageId] = useState(null);
@@ -43,8 +46,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
       try {
         const [img, nd] = await Promise.all([getImages(), nodeService.getAllNodes()]);
         setImages(img.success ? unwrap({ data: img.data }) : []);
-        // LAB 서버 노드는 서버가 항상 제외한다 — 목록에도 보이지 않게 FARM 노드만 둔다.
-        setNodes(unwrap(nd).filter((n) => /^farm/i.test(n.nodeId)));
+        setNodes(unwrap(nd));
       } catch {
         setAlert({ type: "error", message: "이미지·노드 목록을 불러오지 못했습니다." });
       }
@@ -88,7 +90,8 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
     }
   };
 
-  const tests = containers.filter((c) => c.test);
+  const visibleNodes = testPodNodesForCluster(nodes, clusterId);
+  const tests = testPodsForCluster(containers, clusterId);
   const podMissing = tests.filter((c) => c.rawStatus === "pod-missing");
   const waiting = tests.filter((c) => WAITING.includes(c.rawStatus));
   const watching = Date.now() < watchUntil;
@@ -98,7 +101,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
   useEffect(() => {
     if (!active) return;
     const tick = async () => {
-      if (podMissing.length > 0) await podService.refreshPodStatus().catch(() => {});
+      if (podMissing.length > 0) await podService.refreshPodStatus(clusterId).catch(() => {});
       onRefetch();
       const processing = tests.filter((c) => c.rawStatus === "PROCESSING");
       const entries = await Promise.all(processing.map(async (c) => {
@@ -109,7 +112,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
     const timer = setInterval(tick, POLL_MS);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, containers]);
+  }, [active, containers, clusterId]);
 
   const progressOf = (c) => {
     if (c.rawStatus === "PENDING") return "대기열에서 순서를 기다리는 중 (한 번에 하나씩 만듭니다)";
@@ -120,7 +123,14 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
   };
 
   // 화면을 열 때 한 번 상태 캐시를 다시 읽게 한다 — 방금 만든 Pod가 5분 주기 갱신 전이라 "Pod 없음"으로 보이는 것을 막는다.
-  useEffect(() => { podService.refreshPodStatus().catch(() => {}).finally(onRefetch); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { podService.refreshPodStatus(clusterId).catch(() => {}).finally(onRefetch); }, [clusterId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const selectCluster = (value) => {
+    setClusterId(canonicalClusterId(value));
+    setSelected([]);
+    setSelectedGroups([]);
+    setAlert(null);
+  };
 
   const toggle = (id) => setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
 
@@ -131,7 +141,13 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
     if (ports === null) return setAlert({ type: "error", message: `포트는 1~65535 정수를 ${MAX_PORTS}개까지 쉼표로 구분해 입력하시기 바랍니다.` });
     setBusy(true);
     try {
-      const res = await testPodService.create({ imageId, nodeIds: selected, internalPorts: ports, groupIds: selectedGroups.map((g) => g.groupId) });
+      const res = await testPodService.create({
+        clusterId,
+        imageId,
+        nodeIds: selected,
+        internalPorts: ports,
+        groupIds: clusterId === "FARM" ? selectedGroups.map((g) => g.groupId) : [],
+      });
       const ids = unwrap(res);
       setAlert({ type: "success", message: `테스트 Pod ${Array.isArray(ids) ? ids.length : selected.length}개 생성을 시작했습니다. 아래 목록에서 진행을 확인하시기 바랍니다.` });
       setWatchUntil(Date.now() + WATCH_MS);
@@ -150,6 +166,16 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
 
       <Container header={<Header variant="h2">생성</Header>}>
         <div style={{ display: "flex", flexDirection: "column", gap: "var(--decs-space-m)", maxWidth: 560 }}>
+          <FormField label="클러스터" description="선택한 클러스터의 Config Server로만 생성 요청을 보냅니다.">
+            <Select
+              selectedValue={clusterId}
+              onChange={selectCluster}
+              options={[
+                { value: "FARM", label: "FARM" },
+                { value: "LAB", label: "LAB" },
+              ]}
+            />
+          </FormField>
           <FormField label="이미지">
             <Select
               selectedValue={imageId}
@@ -159,7 +185,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
           </FormField>
           <FormField label="노드" description="선택한 노드마다 Pod 하나가 만들어집니다.">
             <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--decs-space-s)" }}>
-              {nodes.map((n) => (
+              {visibleNodes.map((n) => (
                 <label key={n.nodeId} style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <input type="checkbox" checked={selected.includes(n.nodeId)} onChange={() => toggle(n.nodeId)} />
                   {n.nodeId} <span style={{ color: "var(--decs-text-secondary)" }}>{n.resourceGroupName}</span>
@@ -170,6 +196,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
           <FormField label="추가 내부 포트" description="쉼표로 구분, 최대 10개 (예: 3000, 6006)">
             <Input value={portText} onChange={setPortText} placeholder="3000, 6006" />
           </FormField>
+          {clusterId === "FARM" ? <>
           <FormField label="공유 그룹 (선택)" description="Pod를 만들면서 내 계정을 고른 공유 그룹에 넣습니다. 고르지 않으면 지금 속한 그룹 그대로 만듭니다.">
             <Select
               selectedValue=""
@@ -194,11 +221,12 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
               <Button onClick={createNewGroup} disabled={!newGroupName.trim() || creatingGroup} loading={creatingGroup}>새로 만들기</Button>
             </div>
           </FormField>
+          </> : <Alert type="info">LAB 테스트 Pod는 LAB 계정·홈을 사용하며 FARM 공유 그룹은 적용하지 않습니다.</Alert>}
           <div><Button variant="primary" onClick={submit} loading={busy} disabled={busy}>생성</Button></div>
         </div>
       </Container>
 
-      <Container disablePadding header={<Header variant="h2" counter={`(${tests.length})`} actions={<Button onClick={() => podService.refreshPodStatus().catch(() => {}).finally(onRefetch)}>새로고침</Button>}>생성된 테스트 Pod</Header>}>
+      <Container disablePadding header={<Header variant="h2" counter={`(${tests.length})`} actions={<Button onClick={() => podService.refreshPodStatus(clusterId).catch(() => {}).finally(onRefetch)}>새로고침</Button>}>{clusterId} 테스트 Pod</Header>}>
         <Table
           density="compact" trackBy="id" items={tests} empty="테스트 Pod가 없습니다."
           columns={[

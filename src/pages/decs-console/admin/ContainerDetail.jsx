@@ -86,7 +86,7 @@ function ContainerDetail({ item, onBack, onRefetch }) {
     let cancelled = false;
     setLogsLoading(true);
     setEventsLoading(true);
-    podService.getPodLogs(c.podName).then((res) => {
+    podService.getPodLogs(c.clusterId, c.podName).then((res) => {
       if (cancelled) return;
       setLogsText(res.data?.data?.logs ?? "");
       setLogsError(null);
@@ -95,7 +95,7 @@ function ContainerDetail({ item, onBack, onRefetch }) {
     }).finally(() => {
       if (!cancelled) setLogsLoading(false);
     });
-    podService.getPodEvents(c.podName).then((res) => {
+    podService.getPodEvents(c.clusterId, c.podName).then((res) => {
       if (cancelled) return;
       setPodEvents(res.data?.data ?? []);
       setEventsError(null);
@@ -105,7 +105,7 @@ function ContainerDetail({ item, onBack, onRefetch }) {
       if (!cancelled) setEventsLoading(false);
     });
     return () => { cancelled = true; };
-  }, [c?.podName]);
+  }, [c?.clusterId, c?.podName]);
 
   // 마이그레이션 진행 중일 때 config-server의 세세한 진행 단계를 폴링해서 보여준다.
   // 승인 요청 진행 상태(RequestManagementPage)와 동일한 패턴 — 조회 실패는
@@ -280,7 +280,7 @@ function ContainerDetail({ item, onBack, onRefetch }) {
   const refreshStatus = async () => {
     setRefreshing(true);
     try {
-      await podService.refreshPodStatus();
+      await podService.refreshPodStatus(c.clusterId);
       await onRefetch?.();
     } catch (error) {
       setAlert({ type: "error", message: error.message || "상태를 다시 읽지 못했습니다. 이전 확인 시각의 상태가 그대로 보입니다." });

@@ -1,10 +1,12 @@
 import apiClient from "./api.js";
+import { adminPodPath } from "./podClusterPath.js";
 
 export const podService = {
-  getAllPods: () => apiClient.get("/api/admin/pods"),
-  getPodLogs: (podName, container) =>
-    apiClient.get(`/api/admin/pods/${encodeURIComponent(podName)}/logs`, container ? { container } : undefined),
-  getPodEvents: (podName) => apiClient.get(`/api/admin/pods/${encodeURIComponent(podName)}/events`),
+  getAllPods: (clusterId) => apiClient.get(adminPodPath(clusterId)),
+  getPodLogs: (clusterId, podName, container) =>
+    apiClient.get(adminPodPath(clusterId, `${encodeURIComponent(podName)}/logs`), container ? { container } : undefined),
+  getPodEvents: (clusterId, podName) =>
+    apiClient.get(adminPodPath(clusterId, `${encodeURIComponent(podName)}/events`)),
   // 한 사용자가 컨테이너를 여러 개 동시에 신청할 수 있어, username이 아니라 requestId로
   // 진행 상황을 조회한다 — 그래야 서로 다른 신청의 진행 상황이 안 섞인다.
   // 응답의 data.data가 { stage, message }다.
@@ -16,6 +18,6 @@ export const podService = {
   getActiveContainers: (includeWaitingTests = true) =>
     apiClient.get("/api/admin/requests/containers", { includeWaitingTests }),
   // 주기 갱신을 기다리지 않고 지금 다시 읽게 한다. 10초 안에 다시 부르면 직전 값을 쓴다.
-  refreshPodStatus: () => apiClient.post("/api/admin/pods/status-refresh"),
+  refreshPodStatus: (clusterId) => apiClient.post(adminPodPath(clusterId, "status-refresh")),
   getUsage: () => apiClient.get("/api/admin/requests/usage"),
 };
