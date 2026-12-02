@@ -15,6 +15,7 @@ function ContainerManagement({ onOpenDetail, onRefetch, containers = [] }) {
   const [q, setQ] = React.useState("");
   // 대시보드 "오류" 카드/알림에서 넘어올 때 location.state로 초기 필터를 지정할 수 있게 한다.
   const [statusFilter, setStatusFilter] = React.useState(location.state?.statusFilter ?? "all");
+  const [clusterFilter, setClusterFilter] = React.useState("all");
   const [sort, setSort] = React.useState({ col: null, desc: false });
   const [visibleCount, setVisibleCount] = React.useState(BATCH_SIZE);
   const sentinelRef = React.useRef(null);
@@ -30,7 +31,8 @@ function ContainerManagement({ onOpenDetail, onRefetch, containers = [] }) {
   let rows = all.filter((c) =>
     (q === "" || c.name.includes(q) || c.user.includes(q) ||
       (c.podName ?? "").includes(q) || String(c.requestId ?? "") === q.replace(/^#/, "")) &&
-    (statusFilter === "all" || c.status === statusFilter)
+    (statusFilter === "all" || c.status === statusFilter) &&
+    (clusterFilter === "all" || c.clusterId === clusterFilter)
   );
   if (sort.col) {
     const f = sort.col.sortingField;
@@ -42,7 +44,7 @@ function ContainerManagement({ onOpenDetail, onRefetch, containers = [] }) {
   React.useEffect(() => {
     setVisibleCount(BATCH_SIZE);
     setSelected([]);
-  }, [q, statusFilter, sort.col, sort.desc]);
+  }, [q, statusFilter, clusterFilter, sort.col, sort.desc]);
 
   // 신청 번호가 없는 행(승인 대기 테스트 등)은 재시작 대상이 아니다.
   const restartable = selected.filter((c) => c.requestId != null);
@@ -87,18 +89,25 @@ function ContainerManagement({ onOpenDetail, onRefetch, containers = [] }) {
           >
             컨테이너
           </Header>
-          <div style={{ display: "flex", gap: "var(--decs-space-s)" }}>
-            <div style={{ flex: 1, maxWidth: 320 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--decs-space-s)" }}>
+            <div style={{ flex: "1 1 240px", maxWidth: 320 }}>
               <Input value={q} onChange={setQ} iconName="magnifying-glass" placeholder="이름·사용자·Pod 이름·신청 번호 검색" type="search" />
             </div>
             <div style={{ width: 200 }}>
-              <Select selectedValue={statusFilter} onChange={setStatusFilter} options={[
+              <Select ariaLabel="상태 필터" selectedValue={statusFilter} onChange={setStatusFilter} options={[
                 { value: "all", label: "모든 상태" },
                 { value: "success", label: "실행 중" },
                 { value: "in-progress", label: "프로비저닝 중" },
                 { value: "pending", label: "승인 대기" },
                 { value: "error", label: "오류" },
                 { value: "stopped", label: "만료" },
+              ]} />
+            </div>
+            <div style={{ width: 160 }}>
+              <Select ariaLabel="클러스터 필터" selectedValue={clusterFilter} onChange={setClusterFilter} options={[
+                { value: "all", label: "모든 클러스터" },
+                { value: "FARM", label: "FARM" },
+                { value: "LAB", label: "LAB" },
               ]} />
             </div>
           </div>
@@ -127,6 +136,7 @@ function ContainerManagement({ onOpenDetail, onRefetch, containers = [] }) {
               ),
             },
             { id: "user", header: "사용자", sortingField: "user", cell: (c) => c.user },
+            { id: "cluster", header: "클러스터", sortingField: "clusterId", cell: (c) => c.clusterId ?? "—" },
             { id: "gpu", header: "GPU", cell: (c) => <Badge color="brand" style={{ maxWidth: "none" }}>{c.gpu}</Badge> },
             { id: "node", header: "노드", sortingField: "node", cell: (c) => c.node },
             {

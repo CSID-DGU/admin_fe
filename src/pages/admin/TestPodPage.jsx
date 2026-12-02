@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { Alert, Badge, Button, Container, FormField, Header, Input, Select, StatusIndicator, Table } from "../../design-system";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Alert, Badge, Button, Container, FormField, Header, Input, Modal, Select, StatusIndicator, Table } from "../../design-system";
 import { getImages } from "../../services/imageService";
 import { nodeService } from "../../services/nodeService";
 import { podService } from "../../services/podService";
@@ -7,9 +7,10 @@ import { testPodService } from "../../services/testPodService";
 import { requestService } from "../../services/requestService";
 import { canonicalClusterId } from "../../utils/clusterId";
 import { toGroupOption } from "../../utils/groupOption";
-import { testPodNodesForCluster, testPodRequestStatus, testPodsForCluster } from "../../utils/testPodScope";
+import { canDeleteTestPod, testPodNodesForCluster, testPodRequestStatus, testPodsForCluster } from "../../utils/testPodScope";
 
 const unwrap = (res) => res?.data?.data ?? res?.data ?? [];
+const requestKey = (pod) => String(pod.requestId);
 const MAX_PORTS = 10;
 const POLL_MS = 5000;
 const WATCH_MS = 10 * 60 * 1000; // 생성 뒤 이 시간 동안은 끝난 건도 상태 확인을 따라간다
@@ -40,6 +41,12 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
   const [alert, setAlert] = useState(null);
   const [submission, setSubmission] = useState(null);
   const [progress, setProgress] = useState({});
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [confirmIds, setConfirmIds] = useState(null);
+  const [checkingIds, setCheckingIds] = useState([]);
+  const [deleting, setDeleting] = useState(false);
+  const deletionLock = useRef(false);
+  const latestTargets = useRef(new Map());
 
   useEffect(() => {
     (async () => {
@@ -92,18 +99,41 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
 
   const visibleNodes = testPodNodesForCluster(nodes, clusterId);
   const tests = testPodsForCluster(containers, clusterId);
+  const selectable = tests.filter((c) => canDeleteTestPod(c) && !checkingIds.includes(requestKey(c)));
+  const selectedPods = selectable.filter((c) => selectedIds.includes(requestKey(c)));
+  const confirmPods = selectedPods.filter((c) => confirmIds?.includes(requestKey(c)));
+  useLayoutEffect(() => {
+    latestTargets.current = new Map(selectedPods.map((c) => [requestKey(c), c]));
+  }, [selectedPods]);
+
+  useEffect(() => {
+    const eligible = (containers ?? []).filter(canDeleteTestPod);
+    const inCluster = new Set(testPodsForCluster(eligible, clusterId).map(requestKey));
+    const all = new Set(eligible.map(requestKey));
+    const retain = (ids, keep) => ids.every((id) => keep.has(id)) ? ids : ids.filter((id) => keep.has(id));
+    setSelectedIds((ids) => retain(ids, inCluster));
+    // A stale list may still show FULFILLED after the server accepted a delete.
+    setCheckingIds((ids) => retain(ids, all));
+  }, [containers, clusterId]);
+
+  const refetchAfterDeletes = async (ids) => {
+    if (await onRefetch() && ids.length) {
+      setCheckingIds((current) => current.filter((id) => !ids.includes(id)));
+    }
+  };
   const podMissing = tests.filter((c) => c.rawStatus === "pod-missing");
   const waiting = tests.filter((c) => WAITING.includes(c.rawStatus));
   const watching = submission?.clusterId === clusterId && Date.now() < submission.until;
   const missingSubmission = watching && submission.ids.some((id) => !tests.some((c) => c.requestId === id));
-  const active = waiting.length > 0 || missingSubmission || (watching && podMissing.length > 0);
+  const revoking = tests.some((c) => c.requestStatus === "EXPIRING" || checkingIds.includes(requestKey(c)));
+  const active = revoking || waiting.length > 0 || missingSubmission || (watching && podMissing.length > 0);
 
   // 진행 중인 동안 목록을 5초마다 다시 읽는다. FULFILLED인데 Pod가 아직 상태 캐시(5분 주기)에 없으면 지금 다시 읽게 한다.
   useEffect(() => {
     if (!active) return;
     const tick = async () => {
       if (podMissing.length > 0) await podService.refreshPodStatus(clusterId).catch(() => {});
-      onRefetch();
+      void refetchAfterDeletes(checkingIds);
       const processing = tests.filter((c) => c.rawStatus === "PROCESSING");
       const entries = await Promise.all(processing.map(async (c) => {
         try { return [c.requestId, (await podService.getProvisioningStatus(c.requestId))?.data?.data]; } catch { return [c.requestId, null]; }
@@ -116,6 +146,8 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
   }, [active, containers, clusterId]);
 
   const progressOf = (c) => {
+    if (c.requestStatus === "EXPIRING") return "회수 중";
+    if (checkingIds.includes(requestKey(c))) return "회수 상태 확인 중";
     if (c.rawStatus === "PENDING") return "같은 계정의 요청을 순서대로 자동 처리합니다.";
     if (c.rawStatus === "PROCESSING") return progress[c.requestId]?.message || "생성 중";
     if (c.rawStatus === "pod-missing" && watching) return "Pod 상태를 읽는 중";
@@ -127,10 +159,53 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
   useEffect(() => { podService.refreshPodStatus(clusterId).catch(() => {}).finally(onRefetch); }, [clusterId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectCluster = (value) => {
+    if (deletionLock.current) return;
+    setSelectedIds([]);
+    setConfirmIds(null);
     setClusterId(canonicalClusterId(value));
     setSelected([]);
     setSelectedGroups([]);
     setAlert(null);
+  };
+
+  const deleteSelected = async () => {
+    if (deletionLock.current || !confirmPods.length) return;
+    deletionLock.current = true;
+    setDeleting(true);
+    const targets = [...new Set(confirmPods.map(requestKey))];
+    const accepted = [];
+    const failures = [];
+    const attempted = [];
+    let skipped = confirmIds.length - targets.length;
+    try {
+      for (const id of targets) {
+        if (!latestTargets.current.has(id)) { skipped += 1; continue; }
+        attempted.push(id);
+        try {
+          await requestService.deleteContainer(id);
+          accepted.push(id);
+        } catch (e) {
+          const status = e?.status ?? e?.response?.status;
+          const unknown = !status || status === 408 || status >= 500;
+          failures.push({ id, message: e?.response?.data?.message || e?.message || "회수 요청 실패", unknown });
+        }
+      }
+      setCheckingIds((ids) => [...new Set([...ids, ...attempted])]);
+      setSelectedIds(failures.map((f) => f.id));
+      const parts = [];
+      if (accepted.length) parts.push(`테스트 Pod ${accepted.length}개 회수 요청을 접수했습니다.`);
+      if (skipped) parts.push(`상태가 바뀐 ${skipped}개는 건너뛰었습니다.`);
+      const failed = failures.filter((f) => !f.unknown);
+      const uncertain = failures.filter((f) => f.unknown);
+      if (failed.length) parts.push(`회수 요청 실패 ${failed.map((f) => `#${f.id} (${f.message})`).join(", ")}`);
+      if (uncertain.length) parts.push(`응답을 확인하지 못한 신청 ${uncertain.map((f) => `#${f.id}`).join(", ")}의 회수 상태를 다시 조회합니다.`);
+      setAlert({ type: failures.length ? "error" : skipped ? "warning" : "success", message: parts.join(" ") });
+    } finally {
+      setConfirmIds(null);
+      setDeleting(false);
+      deletionLock.current = false;
+      void refetchAfterDeletes(attempted);
+    }
   };
 
   const toggle = (id) => setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
@@ -170,6 +245,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
           <FormField label="클러스터" description="선택한 클러스터의 Config Server로만 생성 요청을 보냅니다.">
             <Select
               selectedValue={clusterId}
+              disabled={deleting}
               onChange={selectCluster}
               options={[
                 { value: "FARM", label: "FARM" },
@@ -227,8 +303,17 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
         </div>
       </Container>
 
-      <Container disablePadding header={<Header variant="h2" counter={`(${tests.length})`} actions={<Button onClick={() => podService.refreshPodStatus(clusterId).catch(() => {}).finally(onRefetch)}>새로고침</Button>}>{clusterId} 테스트 Pod</Header>}>
+      <Container disablePadding header={<Header variant="h2" counter={`(${tests.length})`} actions={<>
+        <Button disabled={!selectedPods.length || deleting} onClick={() => setConfirmIds(selectedPods.map(requestKey))}>
+          선택 삭제{selectedPods.length > 0 ? ` (${selectedPods.length})` : ""}
+        </Button>
+        <Button onClick={() => podService.refreshPodStatus(clusterId).catch(() => {}).finally(onRefetch)}>새로고침</Button>
+      </>}>{clusterId} 테스트 Pod</Header>}>
         <Table
+          selectionType="multi" selectedItems={selectedPods}
+          onSelectionChange={(items) => setSelectedIds(items.map(requestKey))}
+          isItemDisabled={(c) => deleting || !canDeleteTestPod(c) || checkingIds.includes(requestKey(c))}
+          rowSelectionLabel={(c) => `테스트 Pod #${c.requestId} 선택`}
           density="compact" trackBy="id" items={tests} empty="테스트 Pod가 없습니다."
           columns={[
             { id: "req", header: "신청", cell: (c) => (testPodRequestStatus(c.test, c.rawStatus)
@@ -245,6 +330,19 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
           ]}
         />
       </Container>
+      <Modal visible={confirmIds !== null} onDismiss={() => setConfirmIds(null)} dismissible={!deleting}
+        header={`${clusterId} 테스트 Pod 삭제`}
+        footer={<>
+          <Button disabled={deleting} onClick={() => setConfirmIds(null)}>취소</Button>
+          <Button variant="primary" disabled={deleting || !confirmPods.length} loading={deleting} onClick={deleteSelected}
+            style={{ background: "var(--decs-status-error)", color: "var(--decs-text-on-color)" }}>
+            {confirmPods.length}개 삭제
+          </Button>
+        </>}>
+        <p>선택한 테스트 Pod를 회수합니다. 서버 계정은 유지됩니다. 사용자별로 마지막 컨테이너를 회수하면 홈 디렉터리는 보존 기간이 지난 뒤 삭제됩니다.</p>
+        <ul>{confirmPods.map((c) => <li key={c.requestId}>#{c.requestId} · {c.node} · {c.name}</li>)}</ul>
+        {confirmIds?.length > confirmPods.length && <p>상태가 바뀐 {confirmIds.length - confirmPods.length}개는 삭제 대상에서 제외했습니다.</p>}
+      </Modal>
     </div>
   );
 }

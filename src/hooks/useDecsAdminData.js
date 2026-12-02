@@ -33,8 +33,11 @@ export function useDecsAdminData() {
   const [pendingChangeRequestCount, setPendingChangeRequestCount] = useState(0);
   const [error, setError] = useState(null);
   const cancelledRef = useRef(false);
+  const nextLoad = useRef(0);
+  const appliedLoad = useRef(0);
 
   const load = useCallback(async () => {
+    const version = ++nextLoad.current;
     setError(null);
 
     const [containersResult, usersResult, requestCountsResult, changeRequestsResult] = await Promise.allSettled([
@@ -43,7 +46,9 @@ export function useDecsAdminData() {
       requestService.getRequestStatusCounts(),
       requestService.getChangeRequests(),
     ]);
-    if (cancelledRef.current) return;
+    if (cancelledRef.current || version < appliedLoad.current) return false;
+    appliedLoad.current = version;
+    let containersUpdated = false;
 
     if (requestCountsResult.status === "fulfilled") {
       setPendingRequestCount(requestCountsResult.value?.data?.data?.PENDING ?? 0);
@@ -65,10 +70,12 @@ export function useDecsAdminData() {
         const mapped = activeContainers.map((container) => mapAdminContainer({
           ...container,
           podDetail: container.pod,
+          requestStatus: container.status,
           status: containerStatusOf(container),
         }));
         const isTestRequest = (c) => testPodRequestStatus(c.test, c.rawStatus);
         setContainers(mapped.filter((c) => !isTestRequest(c)));
+        containersUpdated = true;
         setTestRequests(mapped.filter(isTestRequest));
       } else {
         hasError = true;
@@ -95,6 +102,7 @@ export function useDecsAdminData() {
     if (hasError) {
       setError(`${GENERIC_ERROR_MESSAGE} (${failureDetails.join(", ")})`);
     }
+    return containersUpdated;
   }, []);
 
   useEffect(() => {
