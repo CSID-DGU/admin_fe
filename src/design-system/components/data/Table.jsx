@@ -14,6 +14,8 @@ export function Table({
   selectionType,           // undefined | "single" | "multi"
   selectedItems = [],
   onSelectionChange,
+  isItemDisabled,
+  rowSelectionLabel,
   trackBy = "id",
   sortingColumn,
   sortingDescending = false,
@@ -29,16 +31,18 @@ export function Table({
   const padX = density === "compact" ? "var(--decs-density-compact-cell-x)" : "var(--decs-density-comfortable-cell-x)";
   const keyOf = (it) => it[trackBy];
   const selectedKeys = new Set(selectedItems.map(keyOf));
-  const allSelected = items.length > 0 && items.every((it) => selectedKeys.has(keyOf(it)));
+  const selectable = isItemDisabled ? items.filter((it) => !isItemDisabled(it)) : items;
+  const selectedCount = selectable.filter((it) => selectedKeys.has(keyOf(it))).length;
+  const allSelected = selectable.length > 0 && selectedCount === selectable.length;
 
   function toggleRow(it) {
-    if (!onSelectionChange) return;
+    if (!onSelectionChange || isItemDisabled?.(it)) return;
     if (selectionType === "single") return onSelectionChange([it]);
     const has = selectedKeys.has(keyOf(it));
     onSelectionChange(has ? selectedItems.filter((s) => keyOf(s) !== keyOf(it)) : [...selectedItems, it]);
   }
   function toggleAll() {
-    onSelectionChange?.(allSelected ? [] : [...items]);
+    onSelectionChange?.(allSelected ? [] : [...selectable]);
   }
   function clickSort(col) {
     if (!col.sortingField || !onSortingChange) return;
@@ -58,7 +62,9 @@ export function Table({
               {selectionType ? (
                 <th style={{ ...cellBase, width: "40px", background: "var(--decs-surface-sunken)" }}>
                   {selectionType === "multi" ? (
-                    <input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label={t("ds.selectAll")} style={{ accentColor: "var(--decs-action-primary)" }} />
+                    <input type="checkbox" checked={allSelected} disabled={selectable.length === 0}
+                      ref={(el) => { if (el) el.indeterminate = selectedCount > 0 && !allSelected; }}
+                      onChange={toggleAll} aria-label={t("ds.selectAll")} style={{ accentColor: "var(--decs-action-primary)" }} />
                   ) : null}
                 </th>
               ) : null}
@@ -88,7 +94,7 @@ export function Table({
                 <tr key={keyOf(it)} className="decs-hv decs-hv-flat" style={{ "--hv-bg": isSel ? "var(--decs-surface-selected)" : "transparent", "--hv-hover": isSel ? "var(--decs-surface-selected)" : "var(--decs-surface-hover)" }}>
                   {selectionType ? (
                     <td style={{ ...cellBase, textAlign: "center" }}>
-                      <input type={selectionType === "single" ? "radio" : "checkbox"} checked={isSel} onChange={() => toggleRow(it)} aria-label={t("ds.selectRow")} style={{ accentColor: "var(--decs-action-primary)" }} />
+                      <input type={selectionType === "single" ? "radio" : "checkbox"} checked={isSel} disabled={isItemDisabled?.(it)} onChange={() => toggleRow(it)} aria-label={rowSelectionLabel?.(it) ?? t("ds.selectRow")} style={{ accentColor: "var(--decs-action-primary)" }} />
                     </td>
                   ) : null}
                   {columns.map((col) => (

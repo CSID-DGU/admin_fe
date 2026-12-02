@@ -29,3 +29,11 @@ export function testPodsForCluster(containers, clusterId) {
   return (containers ?? []).filter((container) => container?.test === true
     && belongsToCluster(container?.clusterId, clusterId));
 }
+
+// The delete endpoint locks the request and accepts FULFILLED only. Kubernetes phase
+// (including a missing or stopped Pod) cannot tell whether a request is being reclaimed.
+export function canDeleteTestPod(pod) {
+  if (pod?.test !== true || pod.requestStatus !== "FULFILLED") return false;
+  const id = pod.requestId;
+  return typeof id === "number" ? Number.isSafeInteger(id) && id > 0 : typeof id === "string" && /^[1-9]\d*$/.test(id);
+}
