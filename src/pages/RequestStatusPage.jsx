@@ -15,6 +15,7 @@ import {
 } from "../design-system";
 import { useAuth } from "../hooks/useAuth";
 import { requestService } from "../services/requestService";
+import { testPodRequestStatus } from "../utils/testPodScope";
 import { mapRequestDtoToUiModel } from "../utils/requestMapper";
 import { formAnswerLabel, visibleFormAnswers } from "../utils/formAnswers";
 import { PUBLIC_HOST, toPublicPort } from "../utils/publicEndpoint";
@@ -86,7 +87,9 @@ const RequestStatusPage = ({ onChanged }) => {
     }
   }, [user, reloadKey]);
 
-  const getStatusIndicator = (status) => {
+  const getStatusIndicator = ({ status, test }) => {
+    const meta = testPodRequestStatus(test, status);
+    if (meta) return <StatusIndicator type={meta.type}>{t(`status.${meta.key}`)}</StatusIndicator>;
     switch (status) {
       case "PENDING":
         return <StatusIndicator type="pending">{t("requests.status.PENDING")}</StatusIndicator>;
@@ -181,7 +184,7 @@ const RequestStatusPage = ({ onChanged }) => {
               >
                 <span className="inline-flex items-center gap-3">
                   #{request.request_id} - {request.ubuntu_username}
-                  {getStatusIndicator(request.status)}
+                  {getStatusIndicator(request)}
                 </span>
               </Header>
             }
@@ -248,12 +251,12 @@ const RequestStatusPage = ({ onChanged }) => {
               )}
 
               {request.status === "DENIED" && request.admin_comment && (
-                <Alert type="error" header={t("requests.deniedTitle")}>
+                <Alert type="error" header={t(request.test ? "status.testCreateFailed" : "requests.deniedTitle")}>
                   {request.admin_comment}
                 </Alert>
               )}
 
-              {request.status === "PENDING" && (
+              {!request.test && request.status === "PENDING" && (
                 <Alert type="info" header={t("requests.pendingTitle")}>
                   {t("requests.pendingBody")}
                 </Alert>
@@ -337,7 +340,7 @@ const RequestStatusPage = ({ onChanged }) => {
           header={
             <span className="inline-flex items-center gap-3">
               {t("requests.detailTitle")}
-              {getStatusIndicator(selectedRequest.status)}
+              {getStatusIndicator(selectedRequest)}
             </span>
           }
           footer={
@@ -612,7 +615,7 @@ const RequestStatusPage = ({ onChanged }) => {
                 {selectedRequest.status === "DENIED" && (
                   <div>
                     <StatusIndicator type="error">
-                      {t("requests.deniedOn", { date: formatDate(selectedRequest.updated_at) })}
+                      {t(selectedRequest.test ? "requests.testCreateFailedOn" : "requests.deniedOn", { date: formatDate(selectedRequest.updated_at) })}
                     </StatusIndicator>
                   </div>
                 )}
@@ -623,7 +626,7 @@ const RequestStatusPage = ({ onChanged }) => {
                     columns={1}
                     items={[
                       {
-                        label: t("requests.adminComment"),
+                        label: t(selectedRequest.test && selectedRequest.status === "DENIED" ? "requests.failureReason" : "requests.adminComment"),
                         value: selectedRequest.admin_comment,
                       },
                     ]}

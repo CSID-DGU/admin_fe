@@ -14,6 +14,7 @@ const mapPortMappings = (request) => {
 
 export const mapRequestDtoToUiModel = (request) => ({
   request_id: request.requestId,
+  test: request.test === true,
   user_id: request.user.userId,
   user_name: request.user.name,
   user_email: request.user.email,
