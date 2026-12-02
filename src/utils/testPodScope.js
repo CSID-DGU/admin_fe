@@ -1,5 +1,16 @@
 import { canonicalClusterId } from "./clusterId.js";
 
+// 아직 Pod가 없는 테스트 신청의 상태. 생성 후에는 Kubernetes에서 받은 Pod 상태를 표시한다.
+const TEST_REQUEST_STATUS = {
+  PENDING: { type: "pending", key: "testCreateQueued" },
+  PROCESSING: { type: "in-progress", key: "testCreating" },
+  DENIED: { type: "error", key: "testCreateFailed" },
+};
+
+export function testPodRequestStatus(test, status) {
+  return test === true ? TEST_REQUEST_STATUS[status] ?? null : null;
+}
+
 function belongsToCluster(value, clusterId) {
   try {
     return canonicalClusterId(value) === canonicalClusterId(clusterId);

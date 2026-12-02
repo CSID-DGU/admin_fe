@@ -24,19 +24,17 @@ function formatExpiresText(expiresAt) {
 
 // PENDING/FULFILLED 외의 값(PROCESSING, MIGRATING, EXPIRING 등)을 전부 "거절됨"으로
 // 잘못 표시하던 자체 매핑을 없애고, 서버 상태와 동일한 단일 소스(mapPodStatus)를 쓴다.
-function getStatusLabel(status) {
-  return mapPodStatus(status).label;
-}
-
 function mapActivity(request) {
   const createdAt = request.createdAt ?? request.created_at;
 
+  const statusLabel = mapPodStatus(request.status, request.test).label;
   return {
     label: createdAt ? String(createdAt).slice(0, 10) : "—",
-    value: i18n.t("data.activityValue", { status: getStatusLabel(request.status) }),
+    value: i18n.t("data.activityValue", { status: statusLabel }),
     requestId: request.requestId ?? request.request_id,
     status: request.status,
-    statusLabel: getStatusLabel(request.status),
+    statusLabel,
+    test: request.test === true,
     createdAt,
     resourceGroupName: request.resourceGroup?.resourceGroupName ?? request.resource_group?.resource_group_name,
     serverName: request.resourceGroup?.serverName ?? request.resource_group?.server_name,

@@ -92,6 +92,9 @@
     "gpuUsage": "GPU 사용 현황"
   },
   "status": {
+    "testCreateQueued": "자동 생성 대기",
+    "testCreating": "생성 중",
+    "testCreateFailed": "생성 실패",
     "running": "실행 중",
     "provisioning": "프로비저닝 중",
     "error": "오류",
@@ -466,6 +469,8 @@
     "history": "처리 이력",
     "submittedOn": "신청 제출: {{date}}",
     "approvedDoneOn": "승인 완료: {{date}}",
+    "testCreateFailedOn": "생성 실패: {{date}}",
+    "failureReason": "실패 사유",
     "deniedOn": "거절: {{date}}",
     "adminComment": "관리자 의견"
   },

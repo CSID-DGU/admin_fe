@@ -7,7 +7,7 @@ import { testPodService } from "../../services/testPodService";
 import { requestService } from "../../services/requestService";
 import { canonicalClusterId } from "../../utils/clusterId";
 import { toGroupOption } from "../../utils/groupOption";
-import { testPodNodesForCluster, testPodsForCluster } from "../../utils/testPodScope";
+import { testPodNodesForCluster, testPodRequestStatus, testPodsForCluster } from "../../utils/testPodScope";
 
 const unwrap = (res) => res?.data?.data ?? res?.data ?? [];
 const MAX_PORTS = 10;
@@ -38,7 +38,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [alert, setAlert] = useState(null);
-  const [watchUntil, setWatchUntil] = useState(0);
+  const [submission, setSubmission] = useState(null);
   const [progress, setProgress] = useState({});
 
   useEffect(() => {
@@ -94,8 +94,9 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
   const tests = testPodsForCluster(containers, clusterId);
   const podMissing = tests.filter((c) => c.rawStatus === "pod-missing");
   const waiting = tests.filter((c) => WAITING.includes(c.rawStatus));
-  const watching = Date.now() < watchUntil;
-  const active = waiting.length > 0 || (watching && podMissing.length > 0);
+  const watching = submission?.clusterId === clusterId && Date.now() < submission.until;
+  const missingSubmission = watching && submission.ids.some((id) => !tests.some((c) => c.requestId === id));
+  const active = waiting.length > 0 || missingSubmission || (watching && podMissing.length > 0);
 
   // 진행 중인 동안 목록을 5초마다 다시 읽는다. FULFILLED인데 Pod가 아직 상태 캐시(5분 주기)에 없으면 지금 다시 읽게 한다.
   useEffect(() => {
@@ -115,10 +116,10 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
   }, [active, containers, clusterId]);
 
   const progressOf = (c) => {
-    if (c.rawStatus === "PENDING") return "대기열에서 순서를 기다리는 중 (한 번에 하나씩 만듭니다)";
+    if (c.rawStatus === "PENDING") return "같은 계정의 요청을 순서대로 자동 처리합니다.";
     if (c.rawStatus === "PROCESSING") return progress[c.requestId]?.message || "생성 중";
     if (c.rawStatus === "pod-missing" && watching) return "Pod 상태를 읽는 중";
-    if (c.rawStatus === "DENIED") return "거절됨 (노드 오류 등으로 재시도 한도 초과)";
+    if (c.rawStatus === "DENIED") return c.failureReason;
     return "";
   };
 
@@ -150,7 +151,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
       });
       const ids = unwrap(res);
       setAlert({ type: "success", message: `테스트 Pod ${Array.isArray(ids) ? ids.length : selected.length}개 생성을 시작했습니다. 아래 목록에서 진행을 확인하시기 바랍니다.` });
-      setWatchUntil(Date.now() + WATCH_MS);
+      setSubmission({ clusterId, ids: Array.isArray(ids) ? ids : [], until: Date.now() + WATCH_MS });
       onRefetch();
     } catch (e) {
       setAlert({ type: "error", message: e?.response?.data?.message ?? e?.message ?? "테스트 Pod 생성에 실패했습니다." });
@@ -161,7 +162,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--decs-space-l)" }}>
-      <Header variant="h1" description="신청·승인 없이 노드마다 Pod 하나를 만듭니다. 알림은 noti 채널로만 갑니다.">테스트 Pod</Header>
+      <Header variant="h1" description="선택한 노드마다 테스트 Pod 하나를 자동으로 생성합니다.">테스트 Pod</Header>
       {alert && <Alert type={alert.type} dismissible onDismiss={() => setAlert(null)}>{alert.message}</Alert>}
 
       <Container header={<Header variant="h2">생성</Header>}>
@@ -230,7 +231,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
         <Table
           density="compact" trackBy="id" items={tests} empty="테스트 Pod가 없습니다."
           columns={[
-            { id: "req", header: "신청", cell: (c) => (c.rawStatus === "PENDING" || c.rawStatus === "PROCESSING"
+            { id: "req", header: "신청", cell: (c) => (testPodRequestStatus(c.test, c.rawStatus)
               ? <span>#{c.requestId}</span> // 아직 컨테이너가 없어 상세 화면이 없다
               : <a href="#" onClick={(e) => { e.preventDefault(); onOpenDetail(c); }} style={{ color: "var(--decs-text-link)" }}>#{c.requestId}</a>) },
             { id: "node", header: "노드", cell: (c) => c.node },

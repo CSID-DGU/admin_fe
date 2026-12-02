@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { podService } from "../services/podService";
 import userService from "../services/userService";
 import { requestService } from "../services/requestService";
+import { testPodRequestStatus } from "../utils/testPodScope";
 import { mapAdminContainer } from "../utils/decsMapper";
 
 const GENERIC_ERROR_MESSAGE = "일부 정보를 불러오지 못했습니다.";
@@ -15,6 +16,7 @@ function getArrayData(res) {
 // effectiveStatus는 phase(예: Running)보다 컨테이너 실제 waiting/terminated 사유(CrashLoopBackOff 등)를 우선한다.
 // Pod가 없을 때: 아직 한 번도 읽지 못했으면 알 수 없음, 이동·만료 중이면 신청 상태, 그 밖엔 Pod 없음이다.
 function containerStatusOf(container) {
+  if (testPodRequestStatus(container.test, container.status)) return container.status;
   const pod = container.pod;
   if (pod) return pod.effectiveStatus ?? pod.status;
   if (!container.statusCheckedAt) return "unknown";
@@ -24,8 +26,8 @@ function containerStatusOf(container) {
 
 export function useDecsAdminData() {
   const [containers, setContainers] = useState(undefined);
-  // 아직 Pod가 없는 대기·생성 중 테스트 신청. 컨테이너 목록·대시보드 개수에 섞이지 않게 따로 둔다.
-  const [waitingTests, setWaitingTests] = useState([]);
+  // Pod가 없는 대기·진행·실패 테스트 신청. 컨테이너 목록·대시보드 개수에 섞이지 않게 따로 둔다.
+  const [testRequests, setTestRequests] = useState([]);
   const [users, setUsers] = useState(undefined);
   const [pendingRequestCount, setPendingRequestCount] = useState(0);
   const [pendingChangeRequestCount, setPendingChangeRequestCount] = useState(0);
@@ -65,9 +67,9 @@ export function useDecsAdminData() {
           podDetail: container.pod,
           status: containerStatusOf(container),
         }));
-        const isWaitingTest = (c) => c.test && (c.rawStatus === "PENDING" || c.rawStatus === "PROCESSING");
-        setContainers(mapped.filter((c) => !isWaitingTest(c)));
-        setWaitingTests(mapped.filter(isWaitingTest));
+        const isTestRequest = (c) => testPodRequestStatus(c.test, c.rawStatus);
+        setContainers(mapped.filter((c) => !isTestRequest(c)));
+        setTestRequests(mapped.filter(isTestRequest));
       } else {
         hasError = true;
         failureDetails.push("컨테이너 목록");
@@ -104,5 +106,5 @@ export function useDecsAdminData() {
     };
   }, [load]);
 
-  return { containers, waitingTests, users, pendingRequestCount, pendingChangeRequestCount, error, refetch: load };
+  return { containers, testRequests, users, pendingRequestCount, pendingChangeRequestCount, error, refetch: load };
 }

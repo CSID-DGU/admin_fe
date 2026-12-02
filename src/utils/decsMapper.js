@@ -1,4 +1,5 @@
 import i18n from "../i18n";
+import { testPodRequestStatus } from "./testPodScope";
 import { daysLeft, expiryState, localDate } from "./expiry";
 import { optionalClusterId } from "./clusterId";
 import { endpointOf } from "./publicEndpoint";
@@ -98,9 +99,9 @@ function findPort(ports, usagePurpose, internalPort) {
  * @param {string} podStatus K8s Pod status 또는 신청 status 문자열
  * @returns {{ type: string, label: string }}
  */
-export function mapPodStatus(podStatus) {
+export function mapPodStatus(podStatus, test = false) {
   const normalized = typeof podStatus === "string" ? podStatus.trim() : "";
-  const status = STATUS_MAP[normalized] ?? STATUS_MAP[normalized.toLowerCase()];
+  const status = testPodRequestStatus(test, normalized) ?? STATUS_MAP[normalized] ?? STATUS_MAP[normalized.toLowerCase()];
   return status ? { type: status.type, label: i18n.t(`status.${status.key}`) } : { type: "pending", label: podStatus || i18n.t("status.unknown") };
 }
 
@@ -109,7 +110,7 @@ export function mapPodStatus(podStatus) {
  * @returns {{ id: string, requestId: string | number, name: string, user: string, gpu: string, node: string, status: string, label: string, expires: string }}
  */
 export function mapAdminContainer(dto) {
-  const status = mapPodStatus(dto.status);
+  const status = mapPodStatus(dto.status, dto.test);
   const image = [dto.imageName, dto.imageVersion].filter(Boolean).join(":");
   const detail = dto.podDetail ?? {};
   const clusterId = optionalClusterId(dto.serverName);
@@ -136,6 +137,7 @@ export function mapAdminContainer(dto) {
     // 대기 신청은 null일 수 있지만, 이 값을 FARM으로 추측하지 않는다.
     clusterId,
     test: dto.test === true,
+    failureReason: dto.failureReason ?? null,
     // 화면이 "기다리는 중"과 "끝"을 가르는 데 쓴다(PENDING·PROCESSING·pod-missing 등).
     rawStatus: dto.status,
     // 계정 회수(DELETE /api/admin/users/{userId}/ubuntu-account)가 사용자 번호로 대상을 정한다.

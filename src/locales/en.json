@@ -92,6 +92,9 @@
     "gpuUsage": "GPU usage"
   },
   "status": {
+    "testCreateQueued": "Queued for automatic creation",
+    "testCreating": "Creating",
+    "testCreateFailed": "Creation failed",
     "running": "Running",
     "provisioning": "Provisioning",
     "error": "Error",
@@ -473,6 +476,8 @@
     "history": "History",
     "submittedOn": "Submitted: {{date}}",
     "approvedDoneOn": "Approved: {{date}}",
+    "testCreateFailedOn": "Creation failed on {{date}}",
+    "failureReason": "Failure reason",
     "deniedOn": "Denied: {{date}}",
     "adminComment": "Administrator comment"
   },

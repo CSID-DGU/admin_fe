@@ -25,6 +25,8 @@ const PERIOD_OPTIONS = [
 ];
 import { requestService } from "../../services/requestService";
 import { podService } from "../../services/podService";
+import i18n from "../../i18n";
+import { testPodRequestStatus } from "../../utils/testPodScope";
 import { mapRequestDtoToUiModel } from "../../utils/requestMapper";
 import { formAnswerLabel, visibleFormAnswers } from "../../utils/formAnswers";
 import { JobStepsTimeline } from "./JobStepsTimeline";
@@ -53,7 +55,9 @@ const STATUS_META = {
 // 목록 어딘가에서 행이 조용히 사라지는 일이 없다.
 const STATUS_ORDER = Object.keys(STATUS_META);
 
-const renderStatus = (status) => {
+const renderStatus = ({ status, test }) => {
+  const testStatus = testPodRequestStatus(test, status);
+  if (testStatus) return <StatusIndicator type={testStatus.type}>{i18n.t(`status.${testStatus.key}`)}</StatusIndicator>;
   const meta = STATUS_META[status];
   if (!meta) return <StatusIndicator type="info">{status}</StatusIndicator>;
   return <StatusIndicator type={meta.type}>{meta.label}</StatusIndicator>;
@@ -138,25 +142,26 @@ const RequestManagementPage = () => {
 
       // 2) 최종 판정 — admin_be의 신청 상태로 한다. 진행 단계의 ready는 컨테이너가 만들어진 직후에
       //    기록되고 접근 확인은 그 뒤에 돌기 때문에, ready만 보고 완료로 안내하면 틀릴 수 있다.
-      let status = null;
+      let request;
       try {
         const response = await requestService.getRequest(provisioningTargetRequestId);
         if (cancelled) return;
-        status = response.data?.data?.status ?? null;
+        request = response.data?.data;
       } catch {
         return;
       }
 
+      const status = request?.status;
       const reason = stage?.stage === "failed" && stage.message ? stage.message : null;
       if (status === "FULFILLED") {
-        await finish({ type: "success", message: "승인 처리가 완료되었습니다." });
+        await finish({ type: "success", message: request.test ? "테스트 Pod 생성이 완료되었습니다." : "승인 처리가 완료되었습니다." });
       } else if (status === "PENDING") {
         await finish({
-          type: "error",
-          message: `승인 처리가 실패해 신청이 대기중으로 되돌아갔습니다${reason ? ` (원인: ${reason})` : ""}. 원인을 확인한 뒤 다시 승인하시기 바랍니다.`,
+          type: request.test ? "info" : "error",
+          message: request.test ? "테스트 Pod가 자동 생성 대기열로 돌아갔습니다." : `승인 처리가 실패해 신청이 대기중으로 되돌아갔습니다${reason ? ` (원인: ${reason})` : ""}. 원인을 확인한 뒤 다시 승인하시기 바랍니다.`,
         });
       } else if (status === "DENIED") {
-        await finish({ type: "warning", message: "승인 처리 중에 신청이 거절되었습니다." });
+        await finish({ type: "warning", message: request.test ? request.comment || "테스트 Pod 생성에 실패했습니다." : "승인 처리 중에 신청이 거절되었습니다." });
       } else if (status === "PROCESSING" && stage?.stage === "failed") {
         failedWhileProcessing += 1;
         if (failedWhileProcessing >= 3) {
@@ -480,7 +485,7 @@ const RequestManagementPage = () => {
     {
       id: "status",
       header: "상태",
-      cell: (r) => renderStatus(r.status),
+      cell: (r) => renderStatus(r),
     },
     {
       id: "actions",
@@ -491,7 +496,7 @@ const RequestManagementPage = () => {
           <Button variant="inline-link" onClick={() => setSelectedRequest(r)}>
             상세
           </Button>
-          {r.status === "PENDING" && (
+          {!r.test && r.status === "PENDING" && (
             <Button variant="inline-link" disabled={processingRequestId !== null} loading={processingRequestId === r.request_id} onClick={() => askApprove(r)}>
               승인
             </Button>
@@ -636,7 +641,7 @@ const RequestManagementPage = () => {
                   거절
                 </Button>
               )}
-              {sel.status === "PENDING" && (
+              {!sel.test && sel.status === "PENDING" && (
                 <Button variant="primary" disabled={processingRequestId !== null} loading={processingRequestId === sel.request_id} onClick={() => askApprove(sel)}>
                   승인
                 </Button>
@@ -645,7 +650,7 @@ const RequestManagementPage = () => {
           }
         >
           <div style={{ display: "flex", flexDirection: "column", gap: "var(--decs-space-l)" }}>
-            <div>{renderStatus(sel.status)}</div>
+            <div>{renderStatus(sel)}</div>
 
             <div>
               <Header variant="h3">사용자</Header>
@@ -775,14 +780,14 @@ const RequestManagementPage = () => {
                 {sel.status === "DENIED" && (
                   <div>
                     <StatusIndicator type="error">
-                      거절: {formatDate(sel.updated_at)}
+                      {sel.test ? "생성 실패" : "거절"}: {formatDate(sel.updated_at)}
                     </StatusIndicator>
                   </div>
                 )}
                 {sel.status === "PENDING" && (
                   <div>
                     <StatusIndicator type="pending">
-                      관리자 검토 대기 중
+                      {sel.test ? "자동 생성 대기" : "관리자 검토 대기 중"}
                     </StatusIndicator>
                   </div>
                 )}
@@ -791,7 +796,7 @@ const RequestManagementPage = () => {
                 <div style={{ marginTop: "var(--decs-space-s)" }}>
                   <Alert
                     type={sel.status === "DENIED" ? "error" : "info"}
-                    header="관리자 의견"
+                    header={sel.test && sel.status === "DENIED" ? "실패 사유" : "관리자 의견"}
                   >
                     {sel.admin_comment}
                   </Alert>
