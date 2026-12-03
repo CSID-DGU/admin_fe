@@ -19,12 +19,8 @@ import {
   Table,
 } from "../../design-system";
 
-// 백엔드가 이미 내려주는 ubuntuAccountStatus(NONE·ACTIVE·RELEASING)를 그대로 보여 준다.
-const UBUNTU_ACCOUNT_LABELS = {
-  ACTIVE: { type: "success", text: "있음" },
-  RELEASING: { type: "in-progress", text: "회수 중" },
-  NONE: { type: "stopped", text: "없음" },
-};
+// 서버 계정 열에는 있음/없음 대신 우분투 유저네임을 보인다. 회수 작업이 도는 동안(RELEASING)만 따로 표시한다.
+const isReleasing = (user) => user.ubuntuAccountStatus === "RELEASING";
 
 const UserManagementPage = () => {
   const [users, setUsers] = useState([]);
@@ -129,6 +125,7 @@ const UserManagementPage = () => {
     const matchesSearch =
       user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       user.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (user.ubuntuUsername ?? "").toLowerCase().includes(searchTerm.toLowerCase()) ||
       user.studentId.includes(searchTerm) ||
       user.department.toLowerCase().includes(searchTerm.toLowerCase());
 
@@ -236,11 +233,13 @@ const UserManagementPage = () => {
     },
     {
       id: "ubuntuAccount",
-      header: "서버 계정",
-      cell: (user) => {
-        const account = UBUNTU_ACCOUNT_LABELS[user.ubuntuAccountStatus] ?? UBUNTU_ACCOUNT_LABELS.NONE;
-        return <StatusIndicator type={account.type}>{account.text}</StatusIndicator>;
-      },
+      header: "유저네임",
+      cell: (user) => (
+        <div style={{ display: "flex", alignItems: "center", gap: "var(--decs-space-xs)" }}>
+          <span style={{ fontFamily: "var(--decs-font-mono)" }}>{user.ubuntuUsername || "—"}</span>
+          {isReleasing(user) ? <StatusIndicator type="in-progress">회수 중</StatusIndicator> : null}
+        </div>
+      ),
     },
     {
       id: "createdAt",
@@ -291,7 +290,7 @@ const UserManagementPage = () => {
             <Input
               id="user-search"
               iconName="magnifying-glass"
-              placeholder="이름, 이메일, 학번, 학과로 검색"
+              placeholder="이름, 이메일, 유저네임, 학번, 학과로 검색"
               value={searchTerm}
               onChange={(value) => setSearchTerm(value)}
             />
