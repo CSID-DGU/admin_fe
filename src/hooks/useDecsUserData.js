@@ -5,6 +5,7 @@ import { requestService } from "../services/requestService";
 import { mapUserServer, mapPodStatus, daysLeft } from "../utils/decsMapper";
 import { toGroupOption } from "../utils/groupOption";
 import { pickPendingRequest } from "../utils/pendingRequest";
+import { visibleUserImages } from "../utils/visibleImages.js";
 
 
 function getArrayData(res) {
@@ -241,8 +242,7 @@ export function useDecsUserData() {
       if (imagesResult.status === "fulfilled" && imagesResult.value?.status === 200) {
         const images = getArrayData(imagesResult.value);
         if (images) {
-          const decsImages = images.filter((im) => im.imageName === "dguailab/decs");
-          const visibleImages = decsImages.length > 0 ? decsImages : images;
+          const visibleImages = visibleUserImages(images);
           const options = [...visibleImages].sort(sortImagesByLatest).map((im) => ({
             value: String(im.imageId),
             label: [im.imageName, im.imageVersion].filter(Boolean).join(" "),

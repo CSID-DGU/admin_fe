@@ -151,6 +151,8 @@ export function mapAdminContainer(dto) {
     gpu: dto.resourceGroupName
       ? [dto.resourceGroupName, dto.serverName].filter(Boolean).join(" · ")
       : dto.resourceGroupId != null ? i18n.t("data.resourceGroup", { id: dto.resourceGroupId }) : "—",
+    // 이동 화면이 신청 그룹을 받는 노드만 후보로 보이는 데 쓴다.
+    resourceGroupId: dto.resourceGroupId ?? null,
     node: detail.nodeName ?? dto.nodeName ?? "—",
     namespace: detail.namespace ?? "—",
     hostIP: detail.hostIP ?? "—",

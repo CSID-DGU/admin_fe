@@ -8,6 +8,7 @@ import { requestService } from "../../services/requestService";
 import { canonicalClusterId } from "../../utils/clusterId";
 import { toGroupOption } from "../../utils/groupOption";
 import { testPodNodesForCluster, testPodRequestStatus, testPodsForCluster } from "../../utils/testPodScope";
+import { groupLabel } from "../../utils/nodeResourceGroups.js";
 
 const unwrap = (res) => res?.data?.data ?? res?.data ?? [];
 const MAX_PORTS = 10;
@@ -162,7 +163,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--decs-space-l)" }}>
-      <Header variant="h1" description="선택한 노드마다 테스트 Pod 하나를 자동으로 생성합니다.">테스트 Pod</Header>
+      <Header variant="h1" description="선택한 노드의 GPU 그룹마다 테스트 Pod 하나를 자동으로 생성합니다. GPU 종류가 섞인 노드(LAB5)는 그룹 수만큼 만들어집니다.">테스트 Pod</Header>
       {alert && <Alert type={alert.type} dismissible onDismiss={() => setAlert(null)}>{alert.message}</Alert>}
 
       <Container header={<Header variant="h2">생성</Header>}>
@@ -184,12 +185,12 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
               options={images.map((i) => ({ value: i.imageId, label: `${i.imageName}:${i.imageVersion}`, description: i.cudaVersion ? `CUDA ${i.cudaVersion}` : undefined }))}
             />
           </FormField>
-          <FormField label="노드" description="선택한 노드마다 Pod 하나가 만들어집니다.">
+          <FormField label="노드" description="노드의 GPU 그룹마다 Pod 하나가 만들어집니다. 그룹이 둘인 노드(예: LAB5 A6000 + PRO 5000)는 두 개가 만들어집니다.">
             <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--decs-space-s)" }}>
               {visibleNodes.map((n) => (
                 <label key={n.nodeId} style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <input type="checkbox" checked={selected.includes(n.nodeId)} onChange={() => toggle(n.nodeId)} />
-                  {n.nodeId} <span style={{ color: "var(--decs-text-secondary)" }}>{n.resourceGroupName}</span>
+                  {n.nodeId} <span style={{ color: "var(--decs-text-secondary)" }}>{groupLabel(n)}</span>
                 </label>
               ))}
             </div>
