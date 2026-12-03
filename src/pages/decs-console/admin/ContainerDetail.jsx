@@ -12,6 +12,7 @@ import RestartContainerModal from "../../../components/RestartContainerModal";
 import { waitForMigrationResult } from "../../../utils/migrationResult";
 import { mapAdminPorts } from "../../../utils/decsMapper";
 import { JobStepsTimeline } from "../../admin/JobStepsTimeline";
+import { migrationCandidates } from "../../../utils/nodeResourceGroups.js";
 
 // 노드 이름의 클러스터 접두어(farm2 → farm, LAB10 → lab). 노드 표에는 FARM·LAB 두 클러스터가 함께 있고
 // 대소문자도 k8s 노드 이름과 다르다.
@@ -165,11 +166,8 @@ function ContainerDetail({ item, onBack, onRefetch }) {
       const cluster = clusterOf(c.node === "—" ? "" : c.node);
       const inCluster = cluster ? allNodes.filter((node) => clusterOf(node.nodeId) === cluster) : allNodes;
       // 신청의 리소스 그룹 밖 노드는 admin_be가 400(MIGRATION_NODE_OUTSIDE_RESOURCE_GROUP)으로 거절한다.
-      // 현재 노드는 늘 신청의 리소스 그룹 안에 있으므로, 그 노드와 같은 그룹만 후보로 보인다.
-      const current = inCluster.find((node) => sameNode(node.nodeId, c.node));
-      const candidates = current
-        ? inCluster.filter((node) => node.resourceGroupName === current.resourceGroupName)
-        : inCluster;
+      // 신청 그룹을 받는 노드만 후보로 보이고, GPU 수도 그 그룹 기준으로 보인다(섞인 LAB5에서 PRO 신청이 A6000·7장으로 보이지 않게).
+      const candidates = migrationCandidates(inCluster, c.node, c.resourceGroupId);
       setAvailableNodes(candidates);
       setSelectedNodes(candidates.filter((node) => sameNode(node.nodeId, c.node)).map((node) => node.nodeId));
     } catch (error) {
@@ -507,7 +505,7 @@ function ContainerDetail({ item, onBack, onRefetch }) {
                     />
                     <span style={{ fontWeight: 600, color: "var(--decs-text-heading)" }}>{node.nodeId}</span>
                     <span style={{ color: "var(--decs-text-secondary)", fontSize: "var(--decs-fs-body-s)" }}>
-                      {node.resourceGroupName} · GPU {node.numberGpu}
+                      {node.displayGroupName} · GPU {node.displayGpu ?? "—"}
                       {sameNode(node.nodeId, c.node) ? " · 현재 노드" : ""}
                     </span>
                   </label>
