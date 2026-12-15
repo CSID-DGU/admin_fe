@@ -55,6 +55,7 @@ const UserGroupsModal = ({ user, onDismiss }) => {
   };
 
   const columns = [
+    { id: "server", header: "클러스터", cell: (g) => g.serverName ?? "FARM" },
     { id: "name", header: "그룹", cell: (g) => g.groupName },
     { id: "gid", header: "GID", cell: (g) => g.ubuntuGid },
     {

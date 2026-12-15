@@ -73,8 +73,10 @@ function RequestWizard({ onCancel, onDone, gpuOptions: gpuOptionsProp, envOption
   // 방금 만든 그룹이 서버 목록에도 들어오면(다시 불러온 경우) 한 번만 보이게 그룹 id로 거른다.
   const groupOptions = React.useMemo(() => {
     const seen = new Set();
-    return [...(groupOptionsProp ?? []), ...createdGroups].filter((g) => !seen.has(g.value) && seen.add(g.value));
-  }, [groupOptionsProp, createdGroups]);
+    return [...(groupOptionsProp ?? []), ...createdGroups]
+      .filter((g) => !selectedServer || String(g.serverName).toUpperCase() === selectedServer.toUpperCase())
+      .filter((g) => !seen.has(g.value) && seen.add(g.value));
+  }, [groupOptionsProp, createdGroups, selectedServer]);
   const serverOptions = React.useMemo(() => {
     const seen = new Set();
     return gpuOptions.reduce((acc, g) => {
@@ -172,7 +174,7 @@ function RequestWizard({ onCancel, onDone, gpuOptions: gpuOptionsProp, envOption
     setGroupCreateError(null);
     try {
       // 그룹은 바로 생긴다(gid 없음). 인프라 그룹은 이 그룹을 고른 신청이 승인될 때 만들어진다.
-      const res = await requestService.createGroup(groupName);
+      const res = await requestService.createGroup(groupName, selectedServer);
       const dto = res.data?.data ?? res.data;
       if (dto?.groupId == null) {
         setGroupCreateError(t("wizard.errGroupCreate"));
@@ -278,6 +280,7 @@ function RequestWizard({ onCancel, onDone, gpuOptions: gpuOptionsProp, envOption
               const next = items[0]?.id ?? "";
               setSelectedServer(next);
               setGpu([]);
+              setSelectedGroups([]);
               setStepErrors((prev) => ({ ...prev, server: null, gpu: null }));
             }}
             items={serverOptions}

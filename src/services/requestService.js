@@ -88,7 +88,7 @@ export const requestService = {
   checkUbuntuUsername: (username) =>
     apiClient.get("/api/requests/config/check-username", { username }),
   // 그룹은 바로 생긴다(201, gid 없음 — 승인 대기 그룹). 인프라 그룹은 이 그룹을 고른 신청이 승인될 때 만들어진다.
-  createGroup: (groupName) => apiClient.post("/api/groups", { groupName }),
+  createGroup: (groupName, serverName) => apiClient.post("/api/groups", { groupName, serverName }),
   // 그룹 탈퇴는 신청 → 관리자 승인이다. 신청만으로는 소속이 바뀌지 않는다.
   createGroupLeaveRequest: (groupId) =>
     apiClient.post(`/api/groups/${encodeURIComponent(groupId)}/leave-requests`, {}),

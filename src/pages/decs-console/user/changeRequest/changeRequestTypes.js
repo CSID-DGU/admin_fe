@@ -58,10 +58,10 @@ export const CHANGE_REQUEST_TYPES = [
     Form: GroupForm,
     initialValue: () => [],
     validate: (added, _server, t) => (added.length === 0 ? t("container.errGroupEmpty") : null),
-    // 서버는 계정이 갖게 될 그룹 전체를 받는다 — 지금 그룹에 고른 그룹을 더해 보낸다.
+    // 서버는 계정이 갖게 될 그룹 전체를 DB 그룹 ID로 받는다. 승인 대기 그룹은 아직 GID가 없어도 ID는 있다.
     toNewValue: (added, server) => JSON.stringify([...new Set([
-      ...(server.groups ?? []).map((group) => group.ubuntuGid),
-      ...added.map((group) => Number(group.ubuntuGid)),
+      ...(server.groups ?? []).map((group) => group.groupId),
+      ...added.map((group) => Number(group.groupId)),
     ])]),
   },
   {

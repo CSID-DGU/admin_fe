@@ -47,6 +47,7 @@ const GroupLeaveRequestsPanel = () => {
 
   const columns = [
     { id: "user", header: "사용자", cell: (item) => item.userName },
+    { id: "server", header: "클러스터", cell: (item) => item.serverName ?? "FARM" },
     { id: "group", header: "그룹", cell: (item) => item.groupName },
     { id: "createdAt", header: "신청일", cell: (item) => new Date(item.createdAt).toLocaleDateString("ko-KR") },
     {

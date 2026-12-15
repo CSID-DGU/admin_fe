@@ -1,17 +1,18 @@
-// 그룹 변경 요청의 값(gid 배열 또는 그 JSON 문자열)을 그룹명 목록으로 바꾼다.
-// 이름을 모르는 gid(관리자가 삭제한 그룹)는 "GID <n>"으로 둔다.
+// 그룹 변경 요청의 값(DB 그룹 ID 배열 또는 그 JSON 문자열)을 그룹명 목록으로 바꾼다.
+// 배포 전 저장된 변경 요청은 GID 배열이므로 ID로 못 찾은 값은 GID로 한 번 더 찾는다.
 export function formatGroupValue(value, groupOptions = []) {
-  let gids = value;
-  if (typeof gids === "string") {
+  let ids = value;
+  if (typeof ids === "string") {
     try {
-      gids = JSON.parse(gids);
+      ids = JSON.parse(ids);
     } catch {
       return value;
     }
   }
-  if (!Array.isArray(gids)) return value;
+  if (!Array.isArray(ids)) return value;
+  const nameById = new Map(groupOptions.map((g) => [String(g.groupId), g.groupName]));
   const nameByGid = new Map(
     groupOptions.filter((g) => g.ubuntuGid != null).map((g) => [String(g.ubuntuGid), g.groupName])
   );
-  return gids.map((gid) => nameByGid.get(String(gid)) ?? `GID ${gid}`).join(", ");
+  return ids.map((id) => nameById.get(String(id)) ?? nameByGid.get(String(id)) ?? `그룹 ID ${id}`).join(", ");
 }
