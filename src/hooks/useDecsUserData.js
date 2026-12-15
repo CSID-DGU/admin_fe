@@ -97,6 +97,7 @@ function buildGpuOptions(gpuTypes) {
 
 function buildServerVm(dto, groupNameByGid = {}, groupIdByGid = {}) {
   const vm = mapUserServer(dto);
+  const clusterId = String(dto.resourceGroup?.serverName ?? dto.resource_group?.server_name ?? "").toUpperCase();
   // 노드가 배정돼 있으면 "FARM1"처럼 노드 번호까지 보여 준다. 아직 없으면 서버 이름만 쓴다.
   const serverName = (dto.nodeName ?? "").toUpperCase() || (dto.resourceGroup?.serverName ?? "");
   // 웹 계정 하나당 우분투 유저네임이 하나로 고정돼 있고, 같은 서버·같은 GPU 종류로 컨테이너를
@@ -106,6 +107,7 @@ function buildServerVm(dto, groupNameByGid = {}, groupIdByGid = {}) {
 
   return {
     requestId: vm.id,
+    clusterId: clusterId || null,
     ubuntuUsername: dto.ubuntuUsername ?? "—",
     resourceGroupName: vm.gpuName,
     serverName: serverName || null,
@@ -128,9 +130,10 @@ function buildServerVm(dto, groupNameByGid = {}, groupIdByGid = {}) {
     // 이름 대신 "GID <n>"으로 표시한다.
     groups: (dto.ubuntuGids ?? []).map((gid) => ({
       ubuntuGid: gid,
-      groupName: groupNameByGid[String(gid)] ?? `GID ${gid}`,
+      groupName: groupNameByGid[`${clusterId}:${gid}`] ?? `GID ${gid}`,
+      serverName: clusterId,
       // 그룹 탈퇴 신청에 쓴다. 그룹 목록에 없으면 신청할 수 없다.
-      groupId: groupIdByGid[String(gid)] ?? null,
+      groupId: groupIdByGid[`${clusterId}:${gid}`] ?? null,
     })),
   };
 }
@@ -172,12 +175,12 @@ export function useDecsUserData() {
           groupNameByGid = Object.fromEntries(
             groups
               .filter((g) => (g.ubuntuGid ?? g.ubuntu_gid) != null)
-              .map((g) => [String(g.ubuntuGid ?? g.ubuntu_gid), g.groupName ?? g.group_name])
+              .map((g) => [`${String(g.serverName ?? g.server_name ?? "FARM").toUpperCase()}:${g.ubuntuGid ?? g.ubuntu_gid}`, g.groupName ?? g.group_name])
           );
           groupIdByGid = Object.fromEntries(
             groups
               .filter((g) => (g.ubuntuGid ?? g.ubuntu_gid) != null)
-              .map((g) => [String(g.ubuntuGid ?? g.ubuntu_gid), g.groupId ?? g.group_id])
+              .map((g) => [`${String(g.serverName ?? g.server_name ?? "FARM").toUpperCase()}:${g.ubuntuGid ?? g.ubuntu_gid}`, g.groupId ?? g.group_id])
           );
           setGroupOptions(groups.map(toGroupOption).filter((g) => g.value !== "undefined"));
         } else {

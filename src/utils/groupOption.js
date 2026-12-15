@@ -6,10 +6,12 @@ export function toGroupOption(g) {
   const groupId = g.groupId ?? g.group_id;
   const ubuntuGid = g.ubuntuGid ?? g.ubuntu_gid ?? null;
   const groupName = g.groupName ?? g.group_name;
+  const serverName = g.serverName ?? g.server_name ?? "FARM";
   return {
     value: String(groupId),
     label: ubuntuGid == null ? i18n.t("data.groupPending", { name: groupName }) : `${groupName} (${ubuntuGid})`,
     groupName,
+    serverName,
     groupId,
     ubuntuGid,
   };

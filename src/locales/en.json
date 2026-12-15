@@ -332,6 +332,7 @@
     "extendReasonPlaceholder": "e.g. My thesis defense was moved to the second week of December, so I need to keep running experiments until then. Besides the current model I have to train three more baselines, each taking about 8 hours on one GPU. I am asking for a two-week extension until December 14.",
     "groupDelayTitle": "It takes a little while to apply after approval",
     "groupDelayBody": "After an administrator approves, the group applies in about 5 minutes. A container that is already running may take about 30 minutes. If it has not applied, disconnect SSH and connect again. You can only add groups here; to leave a group, let us know through the contact form.",
+    "newGroupChangeHelp": "Create a missing group here and then request it. Request one new group at a time, separately from existing groups.",
     "currentGroups": "Current groups",
     "groupsToAdd": "Groups to add",
     "addGroupAria": "Add group",

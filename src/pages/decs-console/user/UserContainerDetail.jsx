@@ -148,7 +148,7 @@ function UserContainerDetail({ onBack, onRestarted, servers = [] }) {
         {(server.groups ?? []).length > 0 ? (
           <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--decs-space-xs)" }}>
             {server.groups.map((group) => (
-              <span key={group.ubuntuGid} style={{ display: "inline-flex", alignItems: "center", gap: "var(--decs-space-xxs)" }}>
+              <span key={group.groupId ?? group.ubuntuGid} style={{ display: "inline-flex", alignItems: "center", gap: "var(--decs-space-xxs)" }}>
                 <Badge color="grey">{group.groupName}</Badge>
                 {group.groupId != null ? (
                   <Button variant="inline-link" onClick={() => setLeaving(group)}>{t("container.leaveGroup")}</Button>

@@ -77,7 +77,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
     setCreatingGroup(true);
     setGroupError(null);
     try {
-      const res = await requestService.createGroup(groupName);
+      const res = await requestService.createGroup(groupName, clusterId);
       const dto = res?.data?.data ?? res?.data;
       if (dto?.groupId == null) return setGroupError("그룹을 만들지 못했습니다.");
       const group = toGroupOption(dto);
