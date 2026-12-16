@@ -4,7 +4,9 @@ import i18n from "../i18n";
 
 const FINISHED_PHASES = ["SUCCESS", "FAIL", "UNKNOWN"];
 const POLL_INTERVAL_MS = 3000;
-const DEFAULT_TIMEOUT_MS = 15 * 60 * 1000;
+// config-server가 변경분 굽기를 30분까지 기다리고(IMAGE_HELPER_TIMEOUT_SEC) 그 뒤 새 Pod를 띄우므로 그보다 길게 본다.
+// 여기서 기다리기를 그만둬도 작업은 서버에서 계속 돈다 — 화면만 "아직 끝나지 않았다"고 알린다.
+const DEFAULT_TIMEOUT_MS = 35 * 60 * 1000;
 
 /**
  * @param {() => Promise<{ data?: any }>} fetchLatest 마지막 작업 결과 조회

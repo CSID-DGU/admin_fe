@@ -385,7 +385,7 @@
     "stagesAria": "Restart progress",
     "stageActive": "{{label}} — in progress",
     "stageDone": "{{label}} — done",
-    "running": "Restarting. Keep this window open and wait.",
+    "running": "Restarting. This can take from a few minutes to over 30 minutes. Leaving this page or closing the browser does not stop the restart; it continues on the server and you can check back later.",
     "stage": {
       "prepare": "Prepare",
       "save": "Save installed changes",
