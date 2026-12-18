@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
+import { groupsForCluster } from "../../utils/clusterGroups";
 import { Alert, Badge, Button, Container, FormField, Header, Input, Select, StatusIndicator, Table } from "../../design-system";
 import { getImages } from "../../services/imageService";
 import { nodeService } from "../../services/nodeService";
 import { podService } from "../../services/podService";
 import { testPodService } from "../../services/testPodService";
 import { requestService } from "../../services/requestService";
-import { canonicalClusterId } from "../../utils/clusterId";
+import { canonicalClusterId, optionalClusterId } from "../../utils/clusterId";
 import { toGroupOption } from "../../utils/groupOption";
 import { testPodNodesForCluster, testPodRequestStatus, testPodsForCluster } from "../../utils/testPodScope";
 import { groupLabel } from "../../utils/nodeResourceGroups.js";
@@ -27,6 +28,7 @@ function parsePorts(text) {
 
 export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
   const [clusterId, setClusterId] = useState("FARM");
+  const clusterGeneration = useRef(0);
   const [images, setImages] = useState([]);
   const [nodes, setNodes] = useState([]);
   const [imageId, setImageId] = useState(null);
@@ -53,7 +55,9 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
       }
       // 공유 그룹은 고르지 않아도 Pod를 만들 수 있으므로, 목록을 못 읽어도 화면은 그대로 쓴다.
       try {
-        setGroupOptions(unwrap(await requestService.getGroups()).map(toGroupOption));
+        setGroupOptions(unwrap(await requestService.getGroups()).map((g) => ({
+          ...toGroupOption(g), serverName: optionalClusterId(g.serverName ?? g.server_name),
+        })));
       } catch {
         setGroupOptions([]);
       }
@@ -62,7 +66,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
 
   const selectedGroupIds = new Set(selectedGroups.map((g) => g.value));
   const addGroup = (value) => {
-    const group = groupOptions.find((g) => g.value === value);
+    const group = groupsForCluster(groupOptions, clusterId).find((g) => g.value === value);
     if (group && !selectedGroupIds.has(value)) setSelectedGroups((cur) => [...cur, group]);
   };
   const removeGroup = (value) => setSelectedGroups((cur) => cur.filter((g) => g.value !== value));
@@ -76,18 +80,24 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
     }
     setCreatingGroup(true);
     setGroupError(null);
+    const generation = clusterGeneration.current;
     try {
       const res = await requestService.createGroup(groupName, clusterId);
+      if (generation !== clusterGeneration.current) return;
       const dto = res?.data?.data ?? res?.data;
       if (dto?.groupId == null) return setGroupError("그룹을 만들지 못했습니다.");
+      if (optionalClusterId(dto.serverName ?? dto.server_name) !== clusterId) {
+        return setGroupError("그룹의 클러스터를 확인하지 못했습니다. 목록을 새로고침해 주세요.");
+      }
       const group = toGroupOption(dto);
       setGroupOptions((cur) => [...cur.filter((g) => g.value !== group.value), group]);
       setSelectedGroups((cur) => [...cur.filter((g) => g.value !== group.value), group]);
       setNewGroupName("");
     } catch (e) {
+      if (generation !== clusterGeneration.current) return;
       setGroupError(e?.response?.data?.message ?? e?.message ?? "그룹을 만들지 못했습니다.");
     } finally {
-      setCreatingGroup(false);
+      if (generation === clusterGeneration.current) setCreatingGroup(false);
     }
   };
 
@@ -128,9 +138,13 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
   useEffect(() => { podService.refreshPodStatus(clusterId).catch(() => {}).finally(onRefetch); }, [clusterId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectCluster = (value) => {
+    clusterGeneration.current += 1;
     setClusterId(canonicalClusterId(value));
     setSelected([]);
     setSelectedGroups([]);
+    setNewGroupName("");
+    setGroupError(null);
+    setCreatingGroup(false);
     setAlert(null);
   };
 
@@ -148,7 +162,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
         imageId,
         nodeIds: selected,
         internalPorts: ports,
-        groupIds: clusterId === "FARM" ? selectedGroups.map((g) => g.groupId) : [],
+        groupIds: groupsForCluster(selectedGroups, clusterId).map((g) => g.groupId),
       });
       const ids = unwrap(res);
       setAlert({ type: "success", message: `테스트 Pod ${Array.isArray(ids) ? ids.length : selected.length}개 생성을 시작했습니다. 아래 목록에서 진행을 확인하시기 바랍니다.` });
@@ -198,12 +212,12 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
           <FormField label="추가 내부 포트" description="쉼표로 구분, 최대 10개 (예: 3000, 6006)">
             <Input value={portText} onChange={setPortText} placeholder="3000, 6006" />
           </FormField>
-          {clusterId === "FARM" ? <>
+          <>
           <FormField label="공유 그룹 (선택)" description="Pod를 만들면서 내 계정을 고른 공유 그룹에 넣습니다. 고르지 않으면 지금 속한 그룹 그대로 만듭니다.">
             <Select
               selectedValue=""
               onChange={addGroup}
-              options={groupOptions.map((g) => ({ ...g, disabled: selectedGroupIds.has(g.value) }))}
+              options={groupsForCluster(groupOptions, clusterId).map((g) => ({ ...g, disabled: selectedGroupIds.has(g.value) }))}
               placeholder="공유 그룹 선택"
             />
             {selectedGroups.length > 0 && (
@@ -223,7 +237,7 @@ export default function TestPodPage({ containers, onRefetch, onOpenDetail }) {
               <Button onClick={createNewGroup} disabled={!newGroupName.trim() || creatingGroup} loading={creatingGroup}>새로 만들기</Button>
             </div>
           </FormField>
-          </> : <Alert type="info">LAB 테스트 Pod는 LAB 계정·홈을 사용하며 FARM 공유 그룹은 적용하지 않습니다.</Alert>}
+          </>
           <div><Button variant="primary" onClick={submit} loading={busy} disabled={busy}>생성</Button></div>
         </div>
       </Container>
