@@ -17,6 +17,7 @@ import { requestService } from "../../services/requestService";
 import { toGroupOption } from "../../utils/groupOption";
 import { formatGroupValue } from "../../utils/groupValue";
 import RequestDecisionModal from "../../components/RequestDecisionModal";
+import PasswordExecutionStatus from "../../components/PasswordExecutionStatus";
 
 const STATUS_META = {
   PENDING: { type: "pending", label: "대기중" },
@@ -106,6 +107,7 @@ const ChangeRequestManagementPage = () => {
                 newValue: changeReq.newValue,
                 reason: changeReq.reason,
                 status: changeReq.status,
+                passwordExecution: changeReq.passwordExecution,
                 requestedBy: changeReq.requestedBy,
                 createdAt: changeReq.createdAt,
                 adminComment: changeReq.adminComment, // 관리자 코멘트 추가
@@ -434,7 +436,8 @@ const ChangeRequestManagementPage = () => {
     {
       id: "status",
       header: "상태",
-      cell: (r) => renderStatus(r.status),
+      cell: (r) => r.passwordExecution?.phase === "RECOVERY_REQUIRED"
+        ? <StatusIndicator type="error">비밀번호 복구 필요</StatusIndicator> : renderStatus(r.status),
     },
     {
       id: "actions",
@@ -483,7 +486,7 @@ const ChangeRequestManagementPage = () => {
     );
   }
 
-  const sel = selectedChangeRequest;
+  const sel = changeRequests.find((r) => r.changeRequestId === selectedChangeRequest?.changeRequestId) ?? selectedChangeRequest;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--decs-space-l)" }}>
@@ -590,6 +593,7 @@ const ChangeRequestManagementPage = () => {
         >
           <div style={{ display: "flex", flexDirection: "column", gap: "var(--decs-space-l)" }}>
             <div>{renderStatus(sel.status)}</div>
+            <PasswordExecutionStatus execution={sel.passwordExecution} />
             {sel.status === "PENDING" && APPROVAL_BLOCK_REASON[sel.changeType] && (
               <Alert type="warning" header="현재 승인할 수 없는 변경 유형입니다">
                 {APPROVAL_BLOCK_REASON[sel.changeType]}
