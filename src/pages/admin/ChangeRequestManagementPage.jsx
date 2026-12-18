@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { changeRequestError } from "../../utils/changeRequestError";
 import {
   Container,
   Header,
@@ -321,8 +322,9 @@ const ChangeRequestManagementPage = () => {
       } else if (response.status === 409) {
         setAlert({
           type: "error",
-          message: "이미 처리된 변경 요청입니다. 페이지를 새로고침하여 최신 상태를 확인하시기 바랍니다.",
+          message: changeRequestError(response),
         });
+        await fetchData({ quiet: true });
       } else {
         setAlert({
           type: "error",
@@ -333,25 +335,8 @@ const ChangeRequestManagementPage = () => {
     } catch (error) {
       console.error("Failed to update change request status:", error);
 
-      // 409 상태 코드 처리 (이미 처리된 요청)
-      if (error.status === 409 || (error.message && error.message.includes("409"))) {
-        setAlert({
-          type: "error",
-          message: "이미 처리된 변경 요청입니다. 페이지를 새로고침하시기 바랍니다.",
-        });
-      } else if (error.message && error.message.includes("이미 처리된 신청입니다")) {
-        setAlert({
-          type: "error",
-          message: "이미 다른 관리자에 의해 처리된 변경 요청입니다. 페이지를 새로고침하시기 바랍니다.",
-        });
-      } else {
-        setAlert({
-          type: "error",
-          message: error.status
-            ? `변경 요청 처리에 실패했습니다. ${error.message}`
-            : "서버와 연결할 수 없습니다. 네트워크를 확인하고 잠시 후 다시 시도하시기 바랍니다.",
-        });
-      }
+      setAlert({ type: "error", message: changeRequestError(error) });
+      await fetchData({ quiet: true });
     } finally {
       setProcessingChangeRequestId(null);
     }
