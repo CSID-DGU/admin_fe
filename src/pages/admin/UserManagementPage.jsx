@@ -20,7 +20,9 @@ import {
 } from "../../design-system";
 
 // 서버 계정 열에는 있음/없음 대신 우분투 유저네임을 보인다. 회수 작업이 도는 동안(RELEASING)만 따로 표시한다.
-const isReleasing = (user) => user.ubuntuAccountStatus === "RELEASING";
+const isReleasing = (user) => user.accounts
+  ? user.accounts.some((account) => account.status === "RELEASING")
+  : user.ubuntuAccountStatus === "RELEASING";
 
 const UserManagementPage = () => {
   const [users, setUsers] = useState([]);
@@ -237,6 +239,12 @@ const UserManagementPage = () => {
       cell: (user) => (
         <div style={{ display: "flex", alignItems: "center", gap: "var(--decs-space-xs)" }}>
           <span style={{ fontFamily: "var(--decs-font-mono)" }}>{user.ubuntuUsername || "—"}</span>
+          {user.accounts?.map((account) => (
+            <span key={account.serverName}>
+              {account.serverName}: {account.status === "ACTIVE" ? "사용 중" : account.status === "RELEASING" ? "회수 중" : "미사용"}
+              {account.uid != null ? ` (UID ${account.uid}, GID ${account.gid})` : ""}
+            </span>
+          ))}
           {isReleasing(user) ? <StatusIndicator type="in-progress">회수 중</StatusIndicator> : null}
         </div>
       ),
