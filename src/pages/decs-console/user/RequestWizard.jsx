@@ -1,11 +1,13 @@
 // RequestWizard — 사용 목적 → 서버 선택 → GPU → 기간 → 개발 환경 → 확인
 import React from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { Wizard, Modal, Cards, FormField, Select, Input, KeyValuePairs, Alert, Container, Header, StatusIndicator, Button, Badge, Table } from "../../../design-system";
+import { Wizard, Modal, Cards, FormField, Select, Input, KeyValuePairs, Alert, Container, Header, StatusIndicator, Button, Badge } from "../../../design-system";
 import { requestService } from "../../../services/requestService";
 import { authService } from "../../../services/authService";
 import { toGroupOption } from "../../../utils/groupOption";
 import { isWizardDirty } from "../../../utils/wizardDirty";
+import { readPortRows, toPortRows } from "../../../utils/portRows";
+import PortRowsInput from "../../../components/PortRowsInput";
 
 const GROUP_NAME_PATTERN = /^[a-z_][a-z0-9_-]*$/;
 // BE(SaveRequestRequestDTO.usagePurpose)와 같은 한도. 승인자가 이 글만 보고 판단하므로 최소 길이를 둔다.
@@ -53,18 +55,19 @@ function RequestWizard({ onCancel, onDone, gpuOptions: gpuOptionsProp, envOption
   const [groupCreateError, setGroupCreateError] = React.useState(null);
   const [creatingGroup, setCreatingGroup] = React.useState(false);
   const [teamInfo, setTeamInfo] = React.useState("");
-  const [portNumber, setPortNumber] = React.useState("");
-  const [portPurpose, setPortPurpose] = React.useState("");
-  const [portRequests, setPortRequests] = React.useState([]);
-  const [portError, setPortError] = React.useState(null);
+  const [portRows, setPortRows] = React.useState(() => toPortRows());
+  const [showPortErrors, setShowPortErrors] = React.useState(false);
+  // 22(SSH)·8888(Jupyter)은 늘 열린다. 6080(noVNC)은 신청할 때는 고를 수 있다.
+  const portInput = readPortRows(portRows, { t, protectedPorts: [22, 8888], protectedMessage: t("wizard.errPortReserved") });
+  const portRequests = portInput.ports;
   const [clusterNoticeStep, setClusterNoticeStep] = React.useState(null);
   const [slackUnverified, setSlackUnverified] = React.useState(false);
   const [leaveConfirmOpen, setLeaveConfirmOpen] = React.useState(false);
   const initialExpiresDate = React.useRef(expiresDate).current;
   const handleCancel = () => {
     // env는 마운트 뒤 첫 옵션으로 자동 선택되므로 그 값을 초기값으로 본다.
-    const initial = { purpose: "", selectedServer: "", gpu: [], expiresDate: initialExpiresDate, env: envOptions.length > 0 ? String(envOptions[0].value) : "", selectedGroups: [], createdGroups: [], newGroupName: "", teamInfo: "", portNumber: "", portPurpose: "", portRequests: [] };
-    const current = { purpose, selectedServer, gpu, expiresDate, env, selectedGroups, createdGroups, newGroupName, teamInfo, portNumber, portPurpose, portRequests };
+    const initial = { purpose: "", selectedServer: "", gpu: [], expiresDate: initialExpiresDate, env: envOptions.length > 0 ? String(envOptions[0].value) : "", selectedGroups: [], createdGroups: [], newGroupName: "", teamInfo: "", ports: [] };
+    const current = { purpose, selectedServer, gpu, expiresDate, env, selectedGroups, createdGroups, newGroupName, teamInfo, ports: portRows.map((row) => [row.port, row.purpose.trim()]).filter((row) => row.some(Boolean)) };
     if (isWizardDirty(initial, current)) setLeaveConfirmOpen(true); else onCancel();
   };
 
@@ -138,6 +141,10 @@ function RequestWizard({ onCancel, onDone, gpuOptions: gpuOptionsProp, envOption
       return false;
     }
     if (step === 3 && nextStep > step && !validatePeriod()) return false;
+    if (step === 4 && nextStep > step && portInput.firstError) {
+      setShowPortErrors(true);
+      return false;
+    }
     return true;
   }
 
@@ -189,30 +196,6 @@ function RequestWizard({ onCancel, onDone, gpuOptions: gpuOptionsProp, envOption
     } finally {
       setCreatingGroup(false);
     }
-  }
-
-  function addPort() {
-    const parsedPort = Number(portNumber);
-    if (!Number.isInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
-      setPortError(t("wizard.errPortRange"));
-      return;
-    }
-    if ([22, 8888].includes(parsedPort)) {
-      setPortError(t("wizard.errPortReserved"));
-      return;
-    }
-    if (portRequests.some((p) => p.internalPort === parsedPort)) {
-      setPortError(t("wizard.errPortDuplicate"));
-      return;
-    }
-    setPortRequests((prev) => [...prev, { internalPort: parsedPort, usagePurpose: portPurpose.trim() || t("data.portDefault", { port: parsedPort }) }]);
-    setPortNumber("");
-    setPortPurpose("");
-    setPortError(null);
-  }
-
-  function removePort(internalPort) {
-    setPortRequests((prev) => prev.filter((p) => p.internalPort !== internalPort));
   }
 
   if (done) {
@@ -389,25 +372,8 @@ function RequestWizard({ onCancel, onDone, gpuOptions: gpuOptionsProp, envOption
               ariaLabel={t("wizard.teamInfo")}
             />
           </FormField>
-          <FormField label={t("wizard.extraPortsOptional")} errorText={portError} constraintText={t("wizard.extraPortsHelp")}>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--decs-space-xs)" }}>
-              <Input value={portNumber} onChange={(value) => { setPortNumber(value); setPortError(null); }} type="number" min={1} max={65535} step={1} placeholder={t("wizard.portPlaceholder")} invalid={!!portError} style={{ flex: "0 1 150px" }} />
-              <Input value={portPurpose} onChange={setPortPurpose} placeholder={t("wizard.portPurposePlaceholder")} ariaLabel={t("wizard.portPurposePlaceholder")} style={{ flex: "1 1 40%" }} />
-              <Button iconName="plus" onClick={addPort} ariaLabel={t("wizard.addPortAria")}>{t("common.add")}</Button>
-            </div>
-            {portRequests.length > 0 ? (
-              <Table
-                density="compact"
-                trackBy="internalPort"
-                items={portRequests}
-                style={{ marginTop: "var(--decs-space-xs)" }}
-                columns={[
-                  { id: "port", header: t("wizard.port"), cell: (p) => p.internalPort },
-                  { id: "purpose", header: t("wizard.portPurpose"), cell: (p) => p.usagePurpose },
-                  { id: "remove", header: "", width: 60, cell: (p) => <Button variant="icon" iconName="trash" onClick={() => removePort(p.internalPort)} ariaLabel={t("wizard.removePortAria", { port: p.internalPort })} /> },
-                ]}
-              />
-            ) : null}
+          <FormField label={t("wizard.extraPortsOptional")} constraintText={t("wizard.extraPortsHelp")}>
+            <PortRowsInput rows={portRows} onChange={setPortRows} errors={showPortErrors ? portInput.errors : {}} />
           </FormField>
         </div>
       ),
@@ -446,6 +412,12 @@ function RequestWizard({ onCancel, onDone, gpuOptions: gpuOptionsProp, envOption
     const periodValid = validatePeriod();
     if (missingFields.length > 0 || !periodValid) {
       setError(t("wizard.errMissing", { fields: missingFields.join(", ") || t("wizard.endDate") }));
+      return undefined;
+    }
+
+    if (portInput.firstError) {
+      setShowPortErrors(true);
+      setError(portInput.firstError);
       return undefined;
     }
 
