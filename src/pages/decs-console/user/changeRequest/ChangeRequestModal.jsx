@@ -27,6 +27,8 @@ function ChangeRequestModal({ servers = [], groupOptions = [], initialType, acco
   const [values, setValues] = useState(() => initialValues(server));
   const [reason, setReason] = useState("");
   const [error, setError] = useState(null);
+  // 제출을 눌러 본 뒤에만 폼 안의 칸별 오류를 보인다 — 적는 도중에 빨갛게 되지 않게 한다.
+  const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [pendingTypes, setPendingTypes] = useState([]);
 
@@ -52,9 +54,11 @@ function ChangeRequestModal({ servers = [], groupOptions = [], initialType, acco
     setValues(initialValues(next));
     setPendingTypes([]);
     setError(null);
+    setAttempted(false);
   }
 
   async function submit() {
+    setAttempted(true);
     const invalid = entry.validate(values[type], server, t)
       ?? (reasonLength >= REASON_MIN_LENGTH ? null : t("change.errReason", { min: REASON_MIN_LENGTH }));
     if (invalid) {
@@ -67,7 +71,7 @@ function ChangeRequestModal({ servers = [], groupOptions = [], initialType, acco
       await onSubmit({
         requestId: server.requestId,
         changeType: type,
-        newValue: entry.toNewValue(values[type], server),
+        newValue: entry.toNewValue(values[type], server, t),
         reason: reason.trim(),
       });
     } catch (failure) {
@@ -96,7 +100,7 @@ function ChangeRequestModal({ servers = [], groupOptions = [], initialType, acco
         <FormField label={t("change.typeLabel")}>
           <Select
             selectedValue={type}
-            onChange={(next) => { setType(next); setError(null); }}
+            onChange={(next) => { setType(next); setError(null); setAttempted(false); }}
             disabled={submitting}
             options={CHANGE_REQUEST_TYPES.map((option) => ({
               value: option.type,
@@ -134,7 +138,8 @@ function ChangeRequestModal({ servers = [], groupOptions = [], initialType, acco
                   server={server}
                   groupOptions={groupOptions}
                   value={values[type]}
-                  onChange={(next) => setValues((prev) => ({ ...prev, [type]: next }))}
+                  onChange={(next) => { setValues((prev) => ({ ...prev, [type]: next })); setError(null); }}
+                  showErrors={attempted}
                 />
                 <FormField
                   htmlFor="change-request-reason"
