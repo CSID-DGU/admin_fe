@@ -18,6 +18,7 @@ import {
   StatusIndicator,
   Table,
 } from "../../design-system";
+import { USER_ROLES, findUserRole } from "../../utils/userRoles";
 
 // 서버 계정 열에는 있음/없음 대신 우분투 유저네임을 보인다. 회수 작업이 도는 동안(RELEASING)만 따로 표시한다.
 const isReleasing = (user) => user.accounts
@@ -95,9 +96,8 @@ const UserManagementPage = () => {
     }
   };
 
-  // 사용자 권한 토글 (ADMIN <-> USER)
-  const handleToggleRole = async (user) => {
-    const newRole = user.role === "ADMIN" ? "USER" : "ADMIN";
+  // 사용자 등급 변경
+  const handleChangeRole = async (user, newRole) => {
     try {
       const response = await userService.changeUserRole(user.userId, newRole);
 
@@ -176,11 +176,11 @@ const UserManagementPage = () => {
                 text: user.isActive ? "비활성화" : "활성화",
                 onClick: () => handleToggleActive(user),
               },
-              {
-                id: "toggle-role",
-                text: user.role === "ADMIN" ? "사용자로 변경" : "관리자로 변경",
-                onClick: () => handleToggleRole(user),
-              },
+              ...USER_ROLES.filter((role) => role.value !== user.role).map((role) => ({
+                id: `role-${role.value}`,
+                text: `${role.label}로 변경`,
+                onClick: () => handleChangeRole(user, role.value),
+              })),
               {
                 id: "manage-groups",
                 text: "그룹 관리",
@@ -219,8 +219,8 @@ const UserManagementPage = () => {
       id: "role",
       header: "역할",
       cell: (user) => (
-        <Badge color={user.role === "ADMIN" ? "brand" : "grey"}>
-          {user.role === "ADMIN" ? "관리자" : "사용자"}
+        <Badge color={findUserRole(user.role).badgeColor}>
+          {findUserRole(user.role).label}
         </Badge>
       ),
     },
@@ -310,8 +310,7 @@ const UserManagementPage = () => {
               onChange={(value) => setFilterRole(value)}
               options={[
                 { value: "ALL", label: "전체" },
-                { value: "ADMIN", label: "관리자" },
-                { value: "USER", label: "사용자" },
+                ...USER_ROLES.map(({ value, label }) => ({ value, label })),
               ]}
             />
           </FormField>
@@ -369,12 +368,16 @@ const UserManagementPage = () => {
       {/* 통계 정보 */}
       <Container header={<Header variant="h2">사용자 통계</Header>}>
         <KeyValuePairs
-          columns={4}
+          columns={5}
           items={[
             { label: "전체 사용자", value: users.length },
             {
-              label: "관리자",
+              label: "서버 관리자",
               value: users.filter((u) => u.role === "ADMIN").length,
+            },
+            {
+              label: "LAB 관리자",
+              value: users.filter((u) => u.role === "LAB_ADMIN").length,
             },
             {
               label: "활성 사용자",

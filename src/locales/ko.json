@@ -505,7 +505,9 @@
     "description": "개인정보",
     "statusTitle": "계정 상태",
     "accountType": "계정 유형",
-    "roleUser": "일반 사용자",
+    "roleAdmin": "서버 관리자",
+    "roleLabAdmin": "LAB 관리자",
+    "roleUser": "사용자",
     "joinedAt": "가입일",
     "updatedAt": "최종 수정일",
     "noInfo": "정보 없음"

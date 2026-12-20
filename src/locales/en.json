@@ -512,6 +512,8 @@
     "description": "Manage your personal information.",
     "statusTitle": "Account status",
     "accountType": "Account type",
+    "roleAdmin": "Server administrator",
+    "roleLabAdmin": "LAB administrator",
     "roleUser": "User",
     "joinedAt": "Joined on",
     "updatedAt": "Last updated",
