@@ -14,6 +14,7 @@ import {
 } from "../design-system";
 import { useAuth } from "../hooks/useAuth";
 import { PHONE_PATTERN, phoneFormatError, phoneHelp, formatPhoneInput } from "../utils/validators";
+import { findUserRole } from "../utils/userRoles";
 
 // 서버가 답한 오류(status 있음)는 원인별 문구를 그대로 쓰고, 연결 실패 등은 기본 문구를 쓴다.
 const serverMessageOr = (error, fallback) =>
@@ -220,8 +221,8 @@ const AccountPage = ({ user }) => {
             {
               label: t("account.accountType"),
               value: (
-                <Badge color={user?.role === "ADMIN" ? "blue" : "grey"}>
-                  {user?.role === "ADMIN" ? t("common.admin") : t("account.roleUser")}
+                <Badge color={user?.role === "USER" ? "grey" : "blue"}>
+                  {t(findUserRole(user?.role).labelKey)}
                 </Badge>
               ),
             },

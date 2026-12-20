@@ -109,7 +109,7 @@ class UserService {
     }
   }
 
-  // 사용자 권한 변경 (ADMIN <-> USER)
+  // 사용자 등급 변경 (ADMIN, LAB_ADMIN, USER)
   async changeUserRole(userId, role) {
     try {
       const response = await apiClient.request(`/api/admin/users/${userId}/role`, {
