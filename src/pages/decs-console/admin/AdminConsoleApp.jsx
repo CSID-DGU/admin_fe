@@ -16,6 +16,7 @@ import TestPodPage from "../../admin/TestPodPage";
 import MessageTemplatePage from "../../admin/MessageTemplatePage";
 import donggukLogo from "../../../assets/dongguk_university_logo.svg";
 import RoleSwitch from "../../../components/RoleSwitch";
+import { WIKI_ENTRY_PATH } from "../../../utils/wikiPath";
 import { useTranslation } from "react-i18next";
 
 function AdminConsoleApp() {
@@ -55,6 +56,7 @@ function AdminConsoleApp() {
         { text: t("shell.images"), href: "/admin/images", icon: "folder" },
         { text: t("shell.templates"), href: "/admin/message-templates", icon: "pencil-square" },
         { text: t("shell.testPods"), href: "/admin/test-pods", icon: "cube" },
+        { text: t("shell.wiki"), href: WIKI_ENTRY_PATH, icon: "book-open", external: true },
       ]},
     ],
   };

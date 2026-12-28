@@ -17,6 +17,7 @@ export const AuthProvider = ({ children }) => {
 
   const logout = useCallback(() => {
     authService.clearTokens();
+    authService.closeWikiSession();
     setUser(null);
     setIsAuthenticated(false);
   }, []);

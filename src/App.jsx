@@ -5,14 +5,17 @@ import {
   Routes,
   Route,
   Navigate,
+  useLocation,
 } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
 import { useAuth } from "./hooks/useAuth";
 import ProtectedRoute from "./components/Auth/ProtectedRoute";
+import { WIKI_ENTRY_PATH } from "./utils/wikiPath";
 
 // 로그인 화면에서는 필요 없는 번들이라 인증 후에만 지연 로드한다
 const AdminConsoleApp = lazy(() => import("./pages/decs-console/admin/AdminConsoleApp"));
 const UserPortalApp = lazy(() => import("./pages/decs-console/user/UserPortalApp"));
+const WikiEntryPage = lazy(() => import("./pages/admin/WikiEntryPage"));
 
 // Auth Pages
 import LoginPage from "./pages/auth/LoginPage";
@@ -22,7 +25,10 @@ import PasswordResetPage from "./pages/auth/PasswordResetPage";
 const AppContent = () => {
   const { t } = useTranslation();
   const { isAuthenticated, user, login } = useAuth();
+  const { state } = useLocation();
   const homePath = user?.role === "ADMIN" ? "/admin" : "/user";
+  // 위키 주소를 열었다가 로그인하러 온 경우에는 보려던 문서로 돌려보낸다.
+  const afterLogin = state?.from?.pathname === WIKI_ENTRY_PATH ? state.from : homePath;
 
   return (
     <Routes>
@@ -30,7 +36,7 @@ const AppContent = () => {
         path="/login"
         element={
           isAuthenticated ? (
-            <Navigate to={homePath} replace />
+            <Navigate to={afterLogin} replace />
           ) : (
             <LoginPage onLogin={login} />
           )
@@ -54,6 +60,16 @@ const AppContent = () => {
           ) : (
             <PasswordResetPage />
           )
+        }
+      />
+      <Route
+        path={WIKI_ENTRY_PATH}
+        element={
+          <ProtectedRoute>
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <WikiEntryPage />
+            </Suspense>
+          </ProtectedRoute>
         }
       />
       <Route
