@@ -16,6 +16,14 @@ export const authService = {
   getRefreshToken: tokenStorage.getRefreshToken,
   clearTokens: tokenStorage.clear,
 
+  // 관리자 위키 열람 쿠키 받기. 쿠키는 HttpOnly라 화면에서 다루지 않는다.
+  openWikiSession: () => apiClient.post("/api/admin/wiki-session"),
+
+  // 위키 쿠키 지우기. 로그아웃을 막지 않도록 실패해도 넘어간다(쿠키는 8시간 뒤 스스로 만료된다).
+  closeWikiSession: () => apiClient
+    .delete("/api/auth/wiki-session", { skipSessionExpiredCheck: true })
+    .catch(() => {}),
+
   // 이메일 인증번호 발송
   sendEmailVerification: async (email) => {
     try {

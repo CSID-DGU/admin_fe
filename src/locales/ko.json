@@ -89,7 +89,14 @@
     "templates": "메시지 템플릿",
     "testPods": "테스트 Pod",
     "account": "계정 설정",
-    "gpuUsage": "GPU 사용 현황"
+    "gpuUsage": "GPU 사용 현황",
+    "wiki": "위키"
+  },
+  "wiki": {
+    "adminOnly": "위키는 서버 관리자만 볼 수 있습니다.",
+    "openFailed": "위키를 열지 못했습니다. 잠시 후 다시 시도하시기 바랍니다.",
+    "cookieBlocked": "브라우저가 위키 열람 쿠키를 저장하지 못했습니다. 이 사이트의 쿠키 차단을 풀고 다시 시도하시기 바랍니다.",
+    "retry": "다시 시도"
   },
   "status": {
     "testCreateQueued": "자동 생성 대기",
@@ -573,6 +580,7 @@
     "next": "다음",
     "copy": "복사",
     "mainMenu": "주 메뉴",
+    "opensInNewTab": "새 탭에서 열림",
     "selectPlaceholder": "선택",
     "closeMenu": "메뉴 닫기",
     "openMenu": "메뉴 열기",

@@ -4,16 +4,20 @@ import { Icon } from "../icons/Icon.jsx";
 
 /**
  * SideNavigation — the left menu (Cloudscape). Sections + links, one active
- * href. Items: { type:"link", text, href, icon? } | { type:"section", text, items:[] } | { type:"divider" }
+ * href. Items: { type:"link", text, href, icon?, external? } | { type:"section", text, items:[] } | { type:"divider" }
+ * external opens the href in a new tab instead of calling onFollow.
  */
 function LinkItem({ item, activeHref, onFollow, depth = 0 }) {
+  const { t } = useTranslation();
   const active = item.href === activeHref;
   return (
     <a
       href={item.href}
       className="decs-hv"
       aria-current={active ? "page" : undefined}
-      onClick={(e) => { if (onFollow) { e.preventDefault(); onFollow(item); } }}
+      target={item.external ? "_blank" : undefined}
+      rel={item.external ? "noopener" : undefined}
+      onClick={(e) => { if (onFollow && !item.external) { e.preventDefault(); onFollow(item); } }}
       style={{
         display: "flex", alignItems: "center", gap: "var(--decs-space-xs)",
         padding: "var(--decs-space-s)", paddingLeft: `calc(var(--decs-space-s) + ${depth * 16}px)`,
@@ -29,6 +33,7 @@ function LinkItem({ item, activeHref, onFollow, depth = 0 }) {
       {item.icon ? <Icon name={item.icon} size={16} /> : null}
       <span title={item.text} style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.text}</span>
       {item.badge != null ? <span style={{ fontSize: "var(--decs-fs-body-s)", color: "var(--decs-text-inactive)" }}>{item.badge}</span> : null}
+      {item.external ? <Icon name="arrow-top-right-on-square" size={14} color="var(--decs-text-inactive)" title={t("ds.opensInNewTab")} /> : null}
     </a>
   );
 }
