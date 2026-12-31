@@ -2,6 +2,8 @@ import React, { useEffect, useRef } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { AppLayout, SideNavigation, Flashbar } from "../../../design-system";
 import AdminDashboard from "./AdminDashboard";
+import AccountPage from "../../AccountPage";
+import GitHubAccount from "../../admin/GitHubAccount";
 import ContainerManagement from "./ContainerManagement";
 import ContainerDetail from "./ContainerDetail";
 import { useDecsAdminData } from "../../../hooks/useDecsAdminData";
@@ -58,6 +60,8 @@ function AdminConsoleApp() {
         { text: t("shell.testPods"), href: "/admin/test-pods", icon: "cube" },
         { text: t("shell.wiki"), href: WIKI_ENTRY_PATH, icon: "book-open", external: true },
       ]},
+      { type: "divider" },
+      { text: t("shell.account"), href: "/admin/account", icon: "user-circle" },
     ],
   };
 
@@ -72,6 +76,7 @@ function AdminConsoleApp() {
       iconName: "user-circle",
       text: displayName,
       items: [
+        { text: t("shell.account"), onClick: () => navigate("/admin/account") },
         { text: t("common.logout"), onClick: () => { logout(); navigate("/login"); } },
       ],
     },
@@ -92,6 +97,7 @@ function AdminConsoleApp() {
           <Route path="containers/:containerId" element={<ContainerDetailRoute containers={containers ?? []} onRefetch={refetch} />} />
           <Route path="requests" element={<RequestManagementPage />} />
           <Route path="change-requests" element={<ChangeRequestManagementPage />} />
+          <Route path="account" element={<AccountPage user={user}><GitHubAccount key={user?.email} /></AccountPage>} />
           <Route path="users" element={<UserManagementPage />} />
           <Route path="gpu-usage" element={<GpuUsagePage />} />
           <Route path="images" element={<ImageManagementPage />} />
@@ -115,6 +121,7 @@ function getActiveHref(pathname) {
   if (pathname.startsWith("/admin/containers")) return "/admin/containers";
   if (pathname.startsWith("/admin/change-requests")) return "/admin/change-requests";
   if (pathname.startsWith("/admin/requests")) return "/admin/requests";
+  if (pathname.startsWith("/admin/account")) return "/admin/account";
   if (pathname.startsWith("/admin/users")) return "/admin/users";
   if (pathname.startsWith("/admin/gpu-usage")) return "/admin/gpu-usage";
   if (pathname.startsWith("/admin/images")) return "/admin/images";
