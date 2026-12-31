@@ -116,6 +116,7 @@ export default function GitHubAccount() {
 
   async function copy() {
     try {
+      setError(null);
       await navigator.clipboard.writeText(flow.userCode);
       setCopied(true);
     } catch {
@@ -147,7 +148,10 @@ export default function GitHubAccount() {
             <Button onClick={() => setUnlinking(true)}>{label("unlink")}</Button>
           </div>
         ) : !status.enabled ? (
-          <StatusIndicator type="pending">{label("disabled")}</StatusIndicator>
+          <div className="space-y-1">
+            <StatusIndicator type="pending">{label("disabled")}</StatusIndicator>
+            <p className="text-sm text-(--decs-text-secondary)">{label("setupHelp")}</p>
+          </div>
         ) : flow?.login ? (
           <>
             <p><Profile login={flow.login} /> {label("confirmHelp")}</p>

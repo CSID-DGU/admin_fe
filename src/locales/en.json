@@ -509,6 +509,7 @@
     "unlinked": "Not connected",
     "connect": "Connect with GitHub",
     "disabled": "Waiting for GitHub app setup",
+    "setupHelp": "An organization admin needs to register a GitHub OAuth app and configure its client ID in Provi. Wiki commits will use your Provi identity until then.",
     "instructions": "Copy this code, enter it on GitHub, and authorize Provi Wiki.",
     "notice": "Keep this code private. Return here to confirm your account after authorization.",
     "copy": "Copy code",
