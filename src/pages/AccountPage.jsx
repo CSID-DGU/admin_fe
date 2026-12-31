@@ -29,7 +29,7 @@ const ResultAlert = ({ alert, onDismiss }) =>
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const AccountPage = ({ user }) => {
+const AccountPage = ({ user, children }) => {
   const { t, i18n } = useTranslation();
   const { updateUser } = useAuth();
   const [formData, setFormData] = useState({
@@ -193,7 +193,7 @@ const AccountPage = ({ user }) => {
           >
             {t("common.cancel")}
           </Button>
-          <Button variant="primary" loading={profileLoading} disabled={profileLoading}>
+          <Button type="submit" variant="primary" loading={profileLoading} disabled={profileLoading}>
             {t("common.save")}
           </Button>
         </div>
@@ -206,11 +206,12 @@ const AccountPage = ({ user }) => {
       {/* Header */}
       <Header
         variant="h1"
-        description={t("account.description")}
+        description={children ? t("githubAccount.description") : t("account.description")}
       >
         {t("shell.account")}
       </Header>
 
+      {children}
       <Container>{profileTabContent}</Container>
 
       {/* Account Status */}
