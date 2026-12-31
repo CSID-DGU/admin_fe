@@ -202,7 +202,7 @@ const AccountPage = ({ user, children }) => {
   );
 
   return (
-    <div className="space-y-6 mx-auto max-w-[900px]">
+    <div data-clarity-mask="true" className="space-y-6 mx-auto max-w-[900px]">
       {/* Header */}
       <Header
         variant="h1"
