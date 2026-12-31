@@ -1,12 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Button, Container, Header, StatusIndicator } from "../../design-system";
+import { Alert, Button, Container, FormField, Header, Input, StatusIndicator } from "../../design-system";
 import api from "../../services/api";
 
 const endpoint = "/api/admin/wiki/github";
 const attempts = endpoint + "/attempts";
 const errors = {
-  GITHUB_LINK_DENIED: "denied",
+  GITHUB_GIST_URL: "invalidUrl",
+  GITHUB_GIST_NOT_FOUND: "missing",
+  GITHUB_GIST_PUBLIC: "publicGist",
+  GITHUB_GIST_CONTENT: "invalidContent",
+  GITHUB_GIST_LIMIT: "limit",
   GITHUB_LINK_EXPIRED: "expired",
   GITHUB_LINK_CONFLICT: "conflict",
   GITHUB_LINK_WAIT: "wait",
@@ -21,14 +25,46 @@ function Profile({ login }) {
   );
 }
 
+function Code({ value }) {
+  const { t } = useTranslation();
+  const [result, setResult] = useState("copy");
+  const code = useRef(null);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setResult("copied");
+    } catch {
+      // Some browsers disable the clipboard API on an IP with a self-signed certificate.
+      if (!code.current) return;
+      const range = document.createRange();
+      range.selectNodeContents(code.current);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+      setResult("copyError");
+    }
+  }
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-3">
+        <code ref={code} className="select-all break-all rounded-md bg-(--decs-surface-hover) px-3 py-2 text-sm">{value}</code>
+        <Button onClick={copy}>{t(result === "copied" ? "githubAccount.copied" : "githubAccount.copy")}</Button>
+      </div>
+      {result === "copyError" && <p role="status">{t("githubAccount.copyError")}</p>}
+    </>
+  );
+}
+
 export default function GitHubAccount() {
   const { t } = useTranslation();
   const [status, setStatus] = useState(null);
   const [flow, setFlow] = useState(null);
+  const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [copied, setCopied] = useState(false);
   const [unlinking, setUnlinking] = useState(false);
+  const [justLinked, setJustLinked] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const label = key => t("githubAccount." + key);
 
@@ -40,41 +76,21 @@ export default function GitHubAccount() {
     return () => { active = false; };
   }, [refresh]);
 
-  // Only the short user code is visible here. The backend holds the device code.
   useEffect(() => {
-    if (!flow) return;
-    let active = true;
-    let timer;
-    function fail(key) {
-      setError(key);
+    if (!flow || busy) return;
+    const timer = setTimeout(() => {
+      setError("expired");
       setFlow(null);
-    }
-    async function poll() {
-      try {
-        const { data } = await api.post(attempts + "/" + flow.attempt + "/poll");
-        if (!active) return;
-        if (data.data.login) {
-          setFlow({ ...flow, login: data.data.login });
-        } else {
-          timer = setTimeout(poll, data.data.interval * 1000);
-        }
-      } catch (e) {
-        if (active) fail(errors[e.code] || "failed");
-      }
-    }
-    if (!flow.login) timer = setTimeout(poll, flow.interval * 1000);
-    const expiry = setTimeout(() => fail("expired"), Math.max(0, flow.until - Date.now()));
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      clearTimeout(expiry);
-    };
-  }, [flow]);
+      setUrl("");
+    }, Math.max(0, flow.until - Date.now()));
+    return () => clearTimeout(timer);
+  }, [flow, busy]);
 
   async function connect() {
     setBusy(true);
     setError(null);
-    setCopied(false);
+    setJustLinked(false);
+    setUrl("");
     try {
       const { data } = await api.post(attempts);
       setFlow({ ...data.data, until: Date.now() + data.data.expiresIn * 1000 });
@@ -88,9 +104,35 @@ export default function GitHubAccount() {
 
   function cancel() {
     setFlow(null);
+    setUrl("");
     setError(null);
-    // No link is stored before explicit confirmation. Abandoned attempts also expire server-side.
     api.delete(attempts + "/" + flow.attempt).catch(() => {});
+  }
+
+  async function verify(event) {
+    event.preventDefault();
+    if (busy) return;
+    const link = url.trim();
+    if (!/^https:\/\/gist\.github\.com\/[A-Za-z0-9-]{1,39}\/[0-9a-f]{20,64}\/?(?:#[^\s]*)?$/.test(link) || link.length > 512) {
+      setError("invalidUrl");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const { data } = await api.post(attempts + "/" + flow.attempt + "/verify", { url: link });
+      setFlow({ attempt: flow.attempt, until: flow.until, login: data.data.login });
+      setUrl("");
+    } catch (e) {
+      const message = errors[e.code] || "failed";
+      setError(message);
+      if (message === "expired" || message === "publicGist") {
+        setFlow(null);
+        setUrl("");
+      }
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function save() {
@@ -100,9 +142,11 @@ export default function GitHubAccount() {
       if (unlinking) {
         await api.delete(endpoint);
         setStatus({ ...status, login: null });
+        setJustLinked(false);
       } else {
         const { data } = await api.post(attempts + "/" + flow.attempt + "/confirm");
         setStatus(data.data);
+        setJustLinked(true);
       }
     } catch (e) {
       setError(errors[e.code] || "failed");
@@ -111,16 +155,6 @@ export default function GitHubAccount() {
       setUnlinking(false);
       setFlow(null);
       setBusy(false);
-    }
-  }
-
-  async function copy() {
-    try {
-      setError(null);
-      await navigator.clipboard.writeText(flow.userCode);
-      setCopied(true);
-    } catch {
-      setError("copyError");
     }
   }
 
@@ -140,18 +174,18 @@ export default function GitHubAccount() {
             </div>
           </>
         ) : status.login ? (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center flex-wrap gap-2">
-              <StatusIndicator type="success">{label("linked")}</StatusIndicator>
-              <Profile login={status.login} />
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center flex-wrap gap-2">
+                <StatusIndicator type="success">{label("linked")}</StatusIndicator>
+                <Profile login={status.login} />
+              </div>
+              <Button onClick={() => setUnlinking(true)}>{label("unlink")}</Button>
             </div>
-            <Button onClick={() => setUnlinking(true)}>{label("unlink")}</Button>
-          </div>
+            {justLinked && <p className="text-sm text-(--decs-text-secondary)">{label("deleteGist")}</p>}
+          </>
         ) : !status.enabled ? (
-          <div className="space-y-1">
-            <StatusIndicator type="pending">{label("disabled")}</StatusIndicator>
-            <p className="text-sm text-(--decs-text-secondary)">{label("setupHelp")}</p>
-          </div>
+          <StatusIndicator type="pending">{label("disabled")}</StatusIndicator>
         ) : flow?.login ? (
           <>
             <p><Profile login={flow.login} /> {label("confirmHelp")}</p>
@@ -161,20 +195,28 @@ export default function GitHubAccount() {
             </div>
           </>
         ) : flow ? (
-          <>
-            <p>{label("instructions")}</p>
-            <div className="flex flex-wrap items-center gap-3">
-              <code className="select-all text-2xl tracking-wider font-semibold">{flow.userCode}</code>
-              {navigator.clipboard && <Button onClick={copy}>{label(copied ? "copied" : "copy")}</Button>}
-              <a className="font-semibold underline text-(--decs-text-link)" target="_blank" rel="noopener noreferrer"
-                href="https://github.com/login/device">{label("open")}</a>
+          <form className="space-y-4" onSubmit={verify} autoComplete="off" noValidate>
+            <div className="space-y-2">
+              <p className="font-semibold">{label("stepCode")}</p>
+              <Code value={flow.userCode} />
             </div>
-            <p className="text-sm text-(--decs-text-secondary)">{label("notice")}</p>
-            <div className="flex flex-wrap justify-between items-center gap-2">
-              <StatusIndicator type="in-progress">{label("waiting")}</StatusIndicator>
-              <Button onClick={cancel}>{t("common.cancel")}</Button>
+            <div className="space-y-1">
+              <a href="https://gist.github.com/" target="_blank" rel="noopener noreferrer"
+                className="font-semibold underline text-(--decs-text-link)">{label("stepGist")}</a>
+              <p>{label("instructions")}</p>
+              <p className="text-sm text-(--decs-text-secondary)">{label("notice")}</p>
             </div>
-          </>
+            <FormField label={label("stepUrl")} htmlFor="github-gist-url">
+              <Input id="github-gist-url" type="url" value={url} disabled={busy}
+                invalid={["invalidUrl", "missing", "invalidContent"].includes(error)}
+                onChange={value => { setUrl(value); setError(null); }}
+                placeholder="https://gist.github.com/username/…" />
+            </FormField>
+            <div className="flex flex-wrap justify-end items-center gap-2">
+              <Button disabled={busy} onClick={cancel}>{t("common.cancel")}</Button>
+              <Button variant="primary" type="submit" disabled={!url.trim()} loading={busy}>{label("verify")}</Button>
+            </div>
+          </form>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <StatusIndicator type="stopped">{label("unlinked")}</StatusIndicator>
